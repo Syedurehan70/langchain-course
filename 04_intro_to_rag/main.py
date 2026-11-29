@@ -145,3 +145,22 @@ if __name__ == "__main__":
     result_with_lcel = chain_with_lcel.invoke({"question": query})
     print("\nAnswer:")
     print(result_with_lcel)
+
+    # ========================================================================
+    # Refusal tests: the prompt promises an exact refusal string when the
+    # context does not cover the question. Verify the model actually obeys.
+    # ========================================================================
+    print("\n" + "=" * 70)
+    print("REFUSAL TESTS (LCEL chain)")
+    print("=" * 70)
+    REFUSAL = "The document does not cover this."
+    off_topic_questions = [
+        "What is the capital of France?",          # clearly unrelated
+        "Who invented the Pinecone database?",     # plausible, but is it in the post?
+    ]
+    for q in off_topic_questions:
+        answer = chain_with_lcel.invoke({"question": q}).strip()
+        verdict = "PASS" if answer == REFUSAL else "LEAK"
+        print(f"\n[{verdict}] {q}")
+        if verdict == "LEAK":
+            print(answer)

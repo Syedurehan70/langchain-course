@@ -4,8 +4,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_pinecone import PineconeVectorStore
 from langchain_community.document_loaders import TextLoader
-from langchain_ollama import OllamaEmbeddings
 from langchain_text_splitters import CharacterTextSplitter
+from llm_factory import get_embeddings
 
 load_dotenv()
 
@@ -19,7 +19,9 @@ if __name__ == "__main__":
     texts = text_splitter.split_documents(document)
     print(f"created {len(texts)} chunks")
 
-    embeddings = OllamaEmbeddings(model="nomic-embed-text")
+    # Same factory call as main.py, so ingestion and querying can never
+    # drift onto different embedding models.
+    embeddings = get_embeddings()
 
     print("ingesting...")
     PineconeVectorStore.from_documents(

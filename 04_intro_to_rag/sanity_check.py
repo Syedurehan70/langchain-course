@@ -1,11 +1,11 @@
 from langchain_pinecone import PineconeVectorStore
-from langchain_ollama import OllamaEmbeddings
+from llm_factory import get_embeddings
 from dotenv import load_dotenv
 import os
 
 load_dotenv()
 
-embeddings = OllamaEmbeddings(model="nomic-embed-text")
+embeddings = get_embeddings()
 vectorstore = PineconeVectorStore.from_existing_index(
     index_name=os.environ["INDEX_NAME"],
     embedding=embeddings,
