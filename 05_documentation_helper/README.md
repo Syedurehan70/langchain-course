@@ -5,7 +5,11 @@ Ingest LangChain's Python docs into Pinecone, then answer questions over them.
 ## How ingestion works
 
 1. **Discover:** read `https://docs.langchain.com/llms.txt`, follow its
-   "Build / Python" index, keep the `/oss/python/` pages (about 195).
+   "Build / Python" index, and keep only the LangChain and LangGraph guides
+   (about 80 of 194 pages; the JavaScript-side `frontend/` guides are
+   skipped). Embedding runs on the CPU at about 4 s per chunk, so scope is
+   the main lever on run time. Change `INCLUDE_PREFIXES` /
+   `EXCLUDE_PREFIXES` in `ingestion.py` to widen it.
 2. **Download:** fetch each page's raw markdown directly, 8 at a time, with
    retries. No Tavily: the URLs already point at `.md` files.
 3. **Split:** markdown-aware splitting, 4000 characters with 200 overlap.
@@ -35,8 +39,11 @@ without use.
 
 ```powershell
 uv sync --all-packages
+.venv\Scripts\python 05_documentation_helper\ingestion.py --dry-run   # chunk count + time estimate, stores nothing
+.venv\Scripts\python 05_documentation_helper\ingestion.py --reset     # wipe the index, then ingest everything in scope
 .venv\Scripts\python 05_documentation_helper\ingestion.py --limit 5   # quick test
 .venv\Scripts\python 05_documentation_helper\sanity_check.py
-.venv\Scripts\python 05_documentation_helper\ingestion.py             # everything
-.venv\Scripts\python 05_documentation_helper\sanity_check.py
 ```
+
+A run can be stopped with Ctrl+C and restarted: chunk IDs are stable, so
+already-stored chunks are overwritten, not duplicated.

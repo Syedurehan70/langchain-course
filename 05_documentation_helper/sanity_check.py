@@ -1,8 +1,6 @@
 """Check that ingestion worked: the index exists, has vectors, and retrieval
 returns relevant LangChain pages for on-topic questions.
 
-Run from the repo root (Ollama must be running):
-    .venv\\Scripts\\python 05_documentation_helper\\sanity_check.py
 """
 
 import os

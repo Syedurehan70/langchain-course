@@ -1,4 +1,4 @@
-"""Small coloured-logging helpers, matching the names the course's scripts import.
+"""Small coloured-logging helpers.
 
 Colours are switched off automatically when output is redirected to a file,
 so logs stay readable there. No emoji: some Windows consoles and redirected
