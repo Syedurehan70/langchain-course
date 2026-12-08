@@ -24,4 +24,5 @@ members = [
     "02_search_engine",
     "03_react_agents_in_detail",
     "04_intro_to_rag",
+    "05_documentation_helper",
 ]

@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ingestion.py Explained</title>
+<style>
+:root{
+  --bg:#f6f5f2; --panel:#ffffff; --ink:#1c1d21; --ink2:#4a4d55; --ink3:#7a7e88; --line:#e4e2dc;
+  --code-bg:#fbfaf7; --code-ink:#2a2c33; --accent:#2f5bd3;
+  --c-setup:#6b7280; --c-discover:#2f6fd6; --c-extract:#7a4fd0; --c-index:#1f8f5f; --c-main:#c07a12;
+  --t-kw:#a4366b; --t-str:#2f7d3a; --t-com:#8b8f98; --t-num:#b05a12; --t-fn:#2457c5; --t-bi:#7a4fd0;
+  --note-bg:#fff7e6; --note-line:#f0c36b; --note-ink:#5b4210;
+  --shadow:0 1px 2px rgba(20,20,30,.05),0 4px 16px rgba(20,20,30,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121317; --panel:#1a1c21; --ink:#e9e9ec; --ink2:#b7b9c2; --ink3:#868a95; --line:#2b2e36;
+    --code-bg:#15171b; --code-ink:#dfe1e6; --accent:#7ea2ff;
+    --c-setup:#9aa1ad; --c-discover:#6ea3ff; --c-extract:#ae8cff; --c-index:#4fcf96; --c-main:#f0b04a;
+    --t-kw:#f08bb8; --t-str:#8fd694; --t-com:#7c8190; --t-num:#f5a15a; --t-fn:#7eb0ff; --t-bi:#c3a6ff;
+    --note-bg:#2a2414; --note-line:#8a6a22; --note-ink:#f1dca8;
+    --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121317; --panel:#1a1c21; --ink:#e9e9ec; --ink2:#b7b9c2; --ink3:#868a95; --line:#2b2e36;
+  --code-bg:#15171b; --code-ink:#dfe1e6; --accent:#7ea2ff;
+  --c-setup:#9aa1ad; --c-discover:#6ea3ff; --c-extract:#ae8cff; --c-index:#4fcf96; --c-main:#f0b04a;
+  --t-kw:#f08bb8; --t-str:#8fd694; --t-com:#7c8190; --t-num:#f5a15a; --t-fn:#7eb0ff; --t-bi:#c3a6ff;
+  --note-bg:#2a2414; --note-line:#8a6a22; --note-ink:#f1dca8;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+code,pre,.mono{font-family:"Cascadia Code","JetBrains Mono",Consolas,"SF Mono",Menlo,monospace}
+code{font-size:.88em;background:var(--code-bg);border:1px solid var(--line);border-radius:4px;padding:.05em .35em;color:var(--code-ink)}
+a{color:var(--accent)}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 16px 80px}
+header.top{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
+header.top h1{margin:0;font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:-.01em;line-height:1.2}
+header.top h1 .mono{font-size:.92em}
+header.top p{margin:6px 0 0;color:var(--ink2);max-width:68ch}
+.theme{border:1px solid var(--line);background:var(--panel);color:var(--ink2);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:.85rem}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);margin-bottom:18px}
+section.panel>h2{margin:0 0 4px;font-size:1.15rem}
+.sub{color:var(--ink3);font-size:.9rem;margin:0 0 14px}
+/* pipeline */
+.pipe{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding-bottom:4px}
+.stage{flex:1 1 0;min-width:150px;text-align:left;background:var(--bg);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:10px;padding:12px;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:2px;transition:transform .12s, box-shadow .12s}
+.stage:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.stage.on{outline:2px solid var(--c);outline-offset:1px}
+.st-n{font-size:.75rem;color:var(--c);font-weight:700;letter-spacing:.06em}
+.st-t{font-weight:700}
+.st-d{font-size:.86rem;color:var(--ink2);line-height:1.35}
+.st-l{font-size:.75rem;color:var(--ink3);margin-top:auto;padding-top:6px}
+.arrow{align-self:center;color:var(--ink3);flex:0 0 auto}
+.s-setup{--c:var(--c-setup)} .s-discover{--c:var(--c-discover)} .s-extract{--c:var(--c-extract)} .s-index{--c:var(--c-index)} .s-main{--c:var(--c-main)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.stat b{display:block;font-size:1.35rem;line-height:1.2}
+.stat span{font-size:.82rem;color:var(--ink2)}
+/* option A checklist */
+.todo{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.todo li{display:grid;grid-template-columns:28px 1fr;gap:8px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.todo .k{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-size:.8rem;font-weight:700;color:#fff;background:var(--c-main)}
+.todo li p{margin:0}
+.todo .why{color:var(--ink3);font-size:.88rem}
+/* layout */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
+aside.side{position:sticky;top:12px;display:grid;gap:14px}
+@media (max-width:980px){aside.side{position:static}}
+/* controls */
+.controls{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.controls input[type=search]{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink2);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.toggle{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--ink2);cursor:pointer;user-select:none}
+.count{font-size:.82rem;color:var(--ink3);margin-left:auto}
+/* cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:14px 0;box-shadow:var(--shadow);overflow:hidden;scroll-margin-top:70px}
+.card.done{opacity:.72}
+.card.flash{animation:flash 1.2s ease}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:var(--shadow)}}
+.card-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.card-head h3{margin:0;font-size:1rem;font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-weight:600;flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.pill{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;color:var(--c);border:1px solid var(--c)}
+.p-setup{--c:var(--c-setup)} .p-discover{--c:var(--c-discover)} .p-extract{--c:var(--c-extract)} .p-index{--c:var(--c-index)} .p-main{--c:var(--c-main)}
+.rng{font-size:.8rem;color:var(--ink3)}
+.got{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--ink2);cursor:pointer}
+.card-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+@media (max-width:760px){.card-body{grid-template-columns:minmax(0,1fr)}}
+pre.code{margin:0;background:var(--code-bg);color:var(--code-ink);padding:12px 0;overflow-x:auto;font-size:.84rem;line-height:1.55;border-right:1px solid var(--line)}
+@media (max-width:760px){pre.code{border-right:0;border-bottom:1px solid var(--line)}}
+.ln{display:flex;white-space:pre;color:inherit;text-decoration:none}
+.ln .no{flex:0 0 42px;text-align:right;padding-right:12px;color:var(--ink3);user-select:none}
+.ln .tx{padding-right:16px}
+a.fl:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.t-kw{color:var(--t-kw)} .t-str{color:var(--t-str)} .t-com{color:var(--t-com);font-style:italic} .t-num{color:var(--t-num)} .t-fn{color:var(--t-fn);font-weight:600} .t-bi{color:var(--t-bi)}
+.expl{padding:14px 18px;font-size:.95rem}
+.expl p{margin:0 0 10px}
+.expl ul,.expl ol{margin:0 0 10px;padding-left:20px}
+.expl li{margin:3px 0}
+.expl>*:last-child{margin-bottom:0}
+table.mini{border-collapse:collapse;margin:0 0 10px;font-size:.88rem;width:100%}
+table.mini td{border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:top}
+table.mini td:first-child{white-space:nowrap;width:1%}
+.note{margin-top:12px;background:var(--note-bg);border-left:3px solid var(--note-line);border-radius:6px;padding:10px 12px;color:var(--note-ink);font-size:.9rem}
+.note-h{font-weight:700;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}
+body.hide-notes .note{display:none}
+/* side */
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+.box h2{margin:0 0 10px;font-size:1rem}
+.bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--c-index);transition:width .3s}
+.progress-t{font-size:.85rem;color:var(--ink2);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+.progress-t button{border:0;background:none;color:var(--ink3);cursor:pointer;font:inherit;font-size:.8rem;text-decoration:underline}
+dl.gl{margin:0;display:grid;gap:10px;max-height:60vh;overflow:auto;padding-right:4px}
+@media (max-width:980px){dl.gl{max-height:none}}
+.g dt{font-weight:700;font-size:.9rem}
+.g dd{margin:2px 0 0;font-size:.86rem;color:var(--ink2)}
+details.full{margin-top:18px}
+details.full summary{cursor:pointer;font-weight:700;padding:4px 0}
+details.full pre{border-radius:10px;border:1px solid var(--line)}
+.empty{display:none;color:var(--ink3);text-align:center;padding:30px}
+footer{color:var(--ink3);font-size:.82rem;margin-top:28px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1><span class="mono">ingestion.py</span>, line by line</h1>
+    <p>05 · Documentation helper. The script reads LangChain's Python docs from the web, cuts them into chunks, and stores them in Pinecone so a chatbot can search them later. This guide follows the course's version (<b>Option A</b>: pages downloaded with Tavily) and notes what changes in our setup.</p>
+  </div>
+  <button class="theme" id="theme" type="button">Theme: auto</button>
+</header>
+
+<section class="panel">
+  <h2>The big picture</h2>
+  <p class="sub">Click a stage to show only its lines. Click it again to show everything.</p>
+  <div class="pipe"><button class="stage s-setup" data-filter="setup"><span class="st-n">1</span><span class="st-t">Setup</span><span class="st-d">Imports, keys, models and clients</span><span class="st-l">lines 1–42</span></button><span class="arrow" aria-hidden="true">→</span><button class="stage s-discover" data-filter="discover"><span class="st-n">2</span><span class="st-t">Discover</span><span class="st-d">Find ~195 page URLs via llms.txt</span><span class="st-l">lines 45–57</span></button><span class="arrow" aria-hidden="true">→</span><button class="stage s-extract" data-filter="extract"><span class="st-n">3</span><span class="st-t">Extract</span><span class="st-d">Tavily downloads pages → Documents</span><span class="st-l">lines 60–91</span></button><span class="arrow" aria-hidden="true">→</span><button class="stage s-index" data-filter="index"><span class="st-n">4</span><span class="st-t">Index</span><span class="st-d">Embed chunks and store in Pinecone</span><span class="st-l">lines 94–137</span></button><span class="arrow" aria-hidden="true">→</span><button class="stage s-main" data-filter="main"><span class="st-n">5</span><span class="st-t">Run</span><span class="st-d">main() calls each phase in order</span><span class="st-l">lines 140–175</span></button></div>
+  <div class="stats">
+    <div class="stat"><b>~195</b><span>Python docs pages found via llms.txt</span></div>
+    <div class="stat"><b>10</b><span>Tavily batches of up to 20 URLs</span></div>
+    <div class="stat"><b>~40</b><span>Tavily credits per run (1 per 5 pages)</span></div>
+    <div class="stat"><b>1,000</b><span>free Tavily credits per month</span></div>
+    <div class="stat"><b>4,000</b><span>characters per chunk, 200 overlap</span></div>
+    <div class="stat"><b>768</b><span>dimensions with our nomic-embed-text (course: 1536)</span></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Option A in our setup: what must change before it runs</h2>
+  <p class="sub">The course file assumes OpenAI and the instructor's folder. These are the edits that make it run on our free-tier stack. Each one is explained in its card below.</p>
+  <ol class="todo">
+    <li><span class="k">1</span><p><b>Embeddings:</b> replace <code>OpenAIEmbeddings(...)</code> with <code>get_embeddings()</code> (Ollama <code>nomic-embed-text</code>). <span class="why">No OpenAI key; the factory already gives us a free local model.</span></p></li>
+    <li><span class="k">2</span><p><b>Pinecone index:</b> create a new index with dimension <b>768</b> and metric cosine, and read its name from <code>INDEX_NAME</code>. <span class="why">The vector size must match the model; 1536 vs 768 fails at the first write.</span></p></li>
+    <li><span class="k">3</span><p><b>Tavily:</b> add <code>langchain-tavily</code> (and <code>certifi</code>) to <code>pyproject.toml</code>, and put <code>TAVILY_API_KEY</code> in <code>.env</code>. <span class="why">The script imports them, but the project doesn't list them yet.</span></p></li>
+    <li><span class="k">4</span><p><b>logger.py:</b> copy the instructor's file, or switch to plain <code>print()</code>. <span class="why">It is imported on line 17 but missing from our folder.</span></p></li>
+    <li><span class="k">5</span><p><b>Dead code:</b> remove the <code>Chroma</code> import, <code>TavilyMap</code>, <code>TavilyCrawl</code> and the unused <code>ssl_context</code>. <span class="why"><code>langchain-chroma</code> isn't installed, so that import alone would crash.</span></p></li>
+    <li><span class="k">6</span><p><b>Safety:</b> give each chunk a stable ID, and make failures stop the run. <span class="why">Otherwise reruns duplicate everything, and the script celebrates even when nothing was stored.</span></p></li>
+  </ol>
+</section>
+
+<div class="layout">
+  <main>
+    <div class="controls">
+      <input type="search" id="q" placeholder="Search code or explanations… e.g. await, regex, credits" aria-label="Search">
+      <button class="chip on" data-filter="all" type="button">All</button>
+      <button class="chip" data-filter="setup" type="button">Setup</button>
+      <button class="chip" data-filter="discover" type="button">Discover</button>
+      <button class="chip" data-filter="extract" type="button">Extract</button>
+      <button class="chip" data-filter="index" type="button">Index</button>
+      <button class="chip" data-filter="main" type="button">Run</button>
+      <label class="toggle"><input type="checkbox" id="notes" checked> “Our setup” notes</label>
+      <span class="count" id="count"></span>
+    </div>
+
+    
+<article class="card" id="b0" data-phase="setup" data-search="import asyncio  python&#x27;s built-in toolkit for  doing many slow things at the same time . &quot;slow&quot; here means  waiting : waiting for a web server to answer, waiting for pinecone to confirm a write. 
+ without it, the script would send request 1, wait, send request 2, wait, and so on. with it, the script sends all the requests and then waits for all the answers together. this file uses it to download 10 groups of pages in parallel.   import asyncio" data-lines="1-1">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 1</span>
+    <h3>import asyncio</h3>
+    <label class="got"><input type="checkbox" data-id="b0"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="t-kw">import</span> asyncio</span></div></pre>
+    <div class="expl"><p>Python's built-in toolkit for <b>doing many slow things at the same time</b>. "Slow" here means <i>waiting</i>: waiting for a web server to answer, waiting for Pinecone to confirm a write.</p>
+<p>Without it, the script would send request 1, wait, send request 2, wait, and so on. With it, the script sends all the requests and then waits for all the answers together. This file uses it to download 10 groups of pages in parallel.</p></div>
+  </div>
+</article>
+<article class="card" id="b1" data-phase="setup" data-search="import os  lets python talk to the operating system. here it is used for one thing: setting  environment variables , which are named settings that any program on your computer can read (like  pinecone_api_key ).   import os" data-lines="2-2">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 2</span>
+    <h3>import os</h3>
+    <label class="got"><input type="checkbox" data-id="b1"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">2</span><span class="tx"><span class="t-kw">import</span> os</span></div></pre>
+    <div class="expl"><p>Lets Python talk to the operating system. Here it is used for one thing: setting <b>environment variables</b>, which are named settings that any program on your computer can read (like <code>PINECONE_API_KEY</code>).</p></div>
+  </div>
+</article>
+<article class="card" id="b2" data-phase="setup" data-search="import re   re  is short for  regular expressions : a mini-language for describing text patterns, such as &quot;anything that starts with  https://  and ends with  .md &quot;. the script uses it to pull urls out of a big text file.   import re" data-lines="3-3">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 3</span>
+    <h3>import re</h3>
+    <label class="got"><input type="checkbox" data-id="b2"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">3</span><span class="tx"><span class="t-kw">import</span> re</span></div></pre>
+    <div class="expl"><p><code>re</code> is short for <b>regular expressions</b>: a mini-language for describing text patterns, such as "anything that starts with <code>https://</code> and ends with <code>.md</code>". The script uses it to pull URLs out of a big text file.</p></div>
+  </div>
+</article>
+<article class="card" id="b3" data-phase="setup" data-search="import ssl  ssl (today called tls) is the security layer behind  https:// . it checks that the website you reach is really who it says it is, using  certificates . this import is used in line 23.   import ssl" data-lines="4-4">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 4</span>
+    <h3>import ssl</h3>
+    <label class="got"><input type="checkbox" data-id="b3"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">4</span><span class="tx"><span class="t-kw">import</span> ssl</span></div></pre>
+    <div class="expl"><p>SSL (today called TLS) is the security layer behind <code>https://</code>. It checks that the website you reach is really who it says it is, using <b>certificates</b>. This import is used in line 23.</p></div>
+  </div>
+</article>
+<article class="card" id="b4" data-phase="setup" data-search="from typing import any, dict, list  these are  type hints : labels you write next to variables and functions, like  list[str]  meaning &quot;a list of strings&quot;. python does  not  enforce them. they exist to help you, your editor (pycharm) and other readers understand what goes in and out of a function.   from typing import any, dict, list" data-lines="5-5">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 5</span>
+    <h3>from typing import Any, Dict, List</h3>
+    <label class="got"><input type="checkbox" data-id="b4"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">5</span><span class="tx"><span class="t-kw">from</span> typing <span class="t-kw">import</span> Any, Dict, List</span></div></pre>
+    <div class="expl"><p>These are <b>type hints</b>: labels you write next to variables and functions, like <code>List[str]</code> meaning "a list of strings". Python does <b>not</b> enforce them. They exist to help you, your editor (PyCharm) and other readers understand what goes in and out of a function.</p></div>
+  </div>
+</article>
+<article class="card" id="b5" data-phase="setup" data-search="import certifi  a small package that ships an up-to-date list of trusted certificate authorities: the organisations that vouch for websites. used in lines 23 to 25.  not in your  pyproject.toml  yet. it usually arrives anyway as a dependency of  requests , but if a script imports something directly, it should list it directly. import certifi" data-lines="7-7">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 7</span>
+    <h3>import certifi</h3>
+    <label class="got"><input type="checkbox" data-id="b5"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">7</span><span class="tx"><span class="t-kw">import</span> certifi</span></div></pre>
+    <div class="expl"><p>A small package that ships an up-to-date list of trusted certificate authorities: the organisations that vouch for websites. Used in lines 23 to 25.</p><div class="note"><div class="note-h">In our setup · Option A</div><div>Not in your <code>pyproject.toml</code> yet. It usually arrives anyway as a dependency of <code>requests</code>, but if a script imports something directly, it should list it directly.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b6" data-phase="setup" data-search="import requests  the most popular way to download a web page in python.  requests.get(url).text  gives you the page&#x27;s text. this file uses it to read the  llms.txt  index files (lines 47 and 50).   import requests" data-lines="8-8">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 8</span>
+    <h3>import requests</h3>
+    <label class="got"><input type="checkbox" data-id="b6"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">8</span><span class="tx"><span class="t-kw">import</span> requests</span></div></pre>
+    <div class="expl"><p>The most popular way to download a web page in Python. <code>requests.get(url).text</code> gives you the page's text. This file uses it to read the <code>llms.txt</code> index files (lines 47 and 50).</p></div>
+  </div>
+</article>
+<article class="card" id="b7" data-phase="setup" data-search="from dotenv import load_dotenv  brings in the function that reads your  .env  file. it is called on line 20.   from dotenv import load_dotenv" data-lines="9-9">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 9</span>
+    <h3>from dotenv import load_dotenv</h3>
+    <label class="got"><input type="checkbox" data-id="b7"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">9</span><span class="tx"><span class="t-kw">from</span> dotenv <span class="t-kw">import</span> load_dotenv</span></div></pre>
+    <div class="expl"><p>Brings in the function that reads your <code>.env</code> file. It is called on line 20.</p></div>
+  </div>
+</article>
+<article class="card" id="b8" data-phase="setup" data-search="from langchain_chroma import chroma  chroma is a vector database that runs  on your own computer , saving to a folder. it is imported here but  never used : line 34 that would use it is commented out. it is a leftover from an earlier version of the lesson.   langchain-chroma  is not installed in your workspace, so this line would crash. delete it. from langchain_chroma import chroma" data-lines="10-10">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 10</span>
+    <h3>from langchain_chroma import Chroma</h3>
+    <label class="got"><input type="checkbox" data-id="b8"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">10</span><span class="tx"><span class="t-kw">from</span> langchain_chroma <span class="t-kw">import</span> Chroma</span></div></pre>
+    <div class="expl"><p>Chroma is a vector database that runs <b>on your own computer</b>, saving to a folder. It is imported here but <b>never used</b>: line 34 that would use it is commented out. It is a leftover from an earlier version of the lesson.</p><div class="note"><div class="note-h">In our setup · Option A</div><div><code>langchain-chroma</code> is not installed in your workspace, so this line would crash. Delete it.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b9" data-phase="setup" data-search="from langchain_text_splitters import recursivecharactertextsplitter  the tool that cuts long documents into smaller pieces called  chunks . &quot;recursive&quot; means it tries to cut at the most natural place first (between paragraphs), then lines, then sentences, then words, and only cuts mid-word as a last resort. you used the same class in project 04.   from langchain_text_splitters import recursivecharactertextsplitter" data-lines="11-11">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 11</span>
+    <h3>from langchain_text_splitters import RecursiveCharacterTextSplitter</h3>
+    <label class="got"><input type="checkbox" data-id="b9"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">11</span><span class="tx"><span class="t-kw">from</span> langchain_text_splitters <span class="t-kw">import</span> RecursiveCharacterTextSplitter</span></div></pre>
+    <div class="expl"><p>The tool that cuts long documents into smaller pieces called <b>chunks</b>. "Recursive" means it tries to cut at the most natural place first (between paragraphs), then lines, then sentences, then words, and only cuts mid-word as a last resort. You used the same class in project 04.</p></div>
+  </div>
+</article>
+<article class="card" id="b10" data-phase="setup" data-search="from langchain_core.documents import document  langchain&#x27;s standard container for one piece of text. it has two fields: 
+   page_content : the text itself.   metadata : a dictionary of extra information about the text, such as where it came from.  
+ almost every langchain component takes or returns  document  objects.   from langchain_core.documents import document" data-lines="12-12">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 12</span>
+    <h3>from langchain_core.documents import Document</h3>
+    <label class="got"><input type="checkbox" data-id="b10"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">12</span><span class="tx"><span class="t-kw">from</span> langchain_core.documents <span class="t-kw">import</span> Document</span></div></pre>
+    <div class="expl"><p>LangChain's standard container for one piece of text. It has two fields:</p>
+<ul><li><code>page_content</code>: the text itself.</li><li><code>metadata</code>: a dictionary of extra information about the text, such as where it came from.</li></ul>
+<p>Almost every LangChain component takes or returns <code>Document</code> objects.</p></div>
+  </div>
+</article>
+<article class="card" id="b11" data-phase="setup" data-search="from langchain_openai import openaiembeddings  the class that turns text into  embeddings  using openai&#x27;s paid api. an embedding is a list of numbers (a vector) that represents the  meaning  of the text, so texts with similar meaning get similar numbers.  replace with  from llm_factory import get_embeddings . you have no openai key, and your setup uses ollama&#x27;s free, local  nomic-embed-text . from langchain_openai import openaiembeddings" data-lines="13-13">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 13</span>
+    <h3>from langchain_openai import OpenAIEmbeddings</h3>
+    <label class="got"><input type="checkbox" data-id="b11"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">13</span><span class="tx"><span class="t-kw">from</span> langchain_openai <span class="t-kw">import</span> OpenAIEmbeddings</span></div></pre>
+    <div class="expl"><p>The class that turns text into <b>embeddings</b> using OpenAI's paid API. An embedding is a list of numbers (a vector) that represents the <i>meaning</i> of the text, so texts with similar meaning get similar numbers.</p><div class="note"><div class="note-h">In our setup · Option A</div><div>Replace with <code>from llm_factory import get_embeddings</code>. You have no OpenAI key, and your setup uses Ollama's free, local <code>nomic-embed-text</code>.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b12" data-phase="setup" data-search="from langchain_pinecone import pineconevectorstore  langchain&#x27;s wrapper around pinecone. you hand it documents, and it embeds them and stores the vectors in your pinecone index. later you hand it a question, and it finds the closest stored chunks. same class as in project 04.   from langchain_pinecone import pineconevectorstore" data-lines="14-14">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 14</span>
+    <h3>from langchain_pinecone import PineconeVectorStore</h3>
+    <label class="got"><input type="checkbox" data-id="b12"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">14</span><span class="tx"><span class="t-kw">from</span> langchain_pinecone <span class="t-kw">import</span> PineconeVectorStore</span></div></pre>
+    <div class="expl"><p>LangChain's wrapper around Pinecone. You hand it documents, and it embeds them and stores the vectors in your Pinecone index. Later you hand it a question, and it finds the closest stored chunks. Same class as in project 04.</p></div>
+  </div>
+</article>
+<article class="card" id="b13" data-phase="setup" data-search="from langchain_tavily import tavilycrawl, tavilyextract, tavilymap  three tavily tools for reading websites: 
+   tavilymap : start at one url and  discover  the other pages of the site by following links. returns urls only. 
+  tavilyextract : given a list of urls, download each page and return its  clean text , with menus, ads and page layout removed. 
+  tavilycrawl : map and extract combined: discover pages and return their content.  
+ this script only  uses extract . map and crawl are created on lines 39 and 40 but never called.  under option a this stays. add  langchain-tavily  to  05_documentation_helper/pyproject.toml  and  tavily_api_key  to its  .env  (you have a key from project 02). from langchain_tavily import tavilycrawl, tavilyextract, tavilymap" data-lines="15-15">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 15</span>
+    <h3>from langchain_tavily import TavilyCrawl, TavilyExtract, TavilyMap</h3>
+    <label class="got"><input type="checkbox" data-id="b13"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">15</span><span class="tx"><span class="t-kw">from</span> langchain_tavily <span class="t-kw">import</span> TavilyCrawl, TavilyExtract, TavilyMap</span></div></pre>
+    <div class="expl"><p>Three Tavily tools for reading websites:</p>
+<ul><li><b>TavilyMap</b>: start at one URL and <i>discover</i> the other pages of the site by following links. Returns URLs only.</li>
+<li><b>TavilyExtract</b>: given a list of URLs, download each page and return its <i>clean text</i>, with menus, ads and page layout removed.</li>
+<li><b>TavilyCrawl</b>: Map and Extract combined: discover pages and return their content.</li></ul>
+<p>This script only <b>uses Extract</b>. Map and Crawl are created on lines 39 and 40 but never called.</p><div class="note"><div class="note-h">In our setup · Option A</div><div>Under Option A this stays. Add <code>langchain-tavily</code> to <code>05_documentation_helper/pyproject.toml</code> and <code>TAVILY_API_KEY</code> to its <code>.env</code> (you have a key from project 02).</div></div></div>
+  </div>
+</article>
+<article class="card" id="b14" data-phase="setup" data-search="from logger import (...)  imports coloured-printing helpers from a file called  logger.py  that sits next to this script in the instructor&#x27;s repo.  log_info ,  log_success ,  log_warning ,  log_error  and  log_header  are just  print()  with colours and emoji.  colors  holds the colour codes.   logger.py  is  not  in your folder, so the script crashes here before doing anything. either copy the instructor&#x27;s file or replace the calls with plain  print() . from logger import (colors, log_error, log_header, log_info, log_success,                     log_warning)" data-lines="17-18">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Lines 17–18</span>
+    <h3>from logger import (...)</h3>
+    <label class="got"><input type="checkbox" data-id="b14"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">17</span><span class="tx"><span class="t-kw">from</span> logger <span class="t-kw">import</span> (Colors, log_error, log_header, log_info, log_success,</span></div><div class="ln"><span class="no">18</span><span class="tx">                    log_warning)</span></div></pre>
+    <div class="expl"><p>Imports coloured-printing helpers from a file called <code>logger.py</code> that sits next to this script in the instructor's repo. <code>log_info</code>, <code>log_success</code>, <code>log_warning</code>, <code>log_error</code> and <code>log_header</code> are just <code>print()</code> with colours and emoji. <code>Colors</code> holds the colour codes.</p><div class="note"><div class="note-h">In our setup · Option A</div><div><code>logger.py</code> is <b>not</b> in your folder, so the script crashes here before doing anything. Either copy the instructor's file or replace the calls with plain <code>print()</code>.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b15" data-phase="setup" data-search="load_dotenv()  reads  .env  and puts every  name=value  line into the environment. it  must  run before the lines below, because they read api keys the moment they are created: 
+   openaiembeddings  reads  openai_api_key .   pineconevectorstore  reads  pinecone_api_key .   tavilyextract  reads  tavily_api_key .    load_dotenv()" data-lines="20-20">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 20</span>
+    <h3>load_dotenv()</h3>
+    <label class="got"><input type="checkbox" data-id="b15"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">20</span><span class="tx">load_dotenv()</span></div></pre>
+    <div class="expl"><p>Reads <code>.env</code> and puts every <code>NAME=value</code> line into the environment. It <b>must</b> run before the lines below, because they read API keys the moment they are created:</p>
+<ul><li><code>OpenAIEmbeddings</code> reads <code>OPENAI_API_KEY</code>.</li><li><code>PineconeVectorStore</code> reads <code>PINECONE_API_KEY</code>.</li><li><code>TavilyExtract</code> reads <code>TAVILY_API_KEY</code>.</li></ul></div>
+  </div>
+</article>
+<article class="card" id="b16" data-phase="setup" data-search="ssl certificate setup   line 23  builds a security context using certifi&#x27;s certificate list, and then  never uses it . 
+  lines 24 and 25  do the real work. they tell python, and  requests  in particular, to trust certifi&#x27;s list. 
+ why it&#x27;s there: on some mac python installs, the built-in certificate list is missing. every  https://  request then fails with  certificate_verify_failed . instructors often add these lines so the script works for everyone in the class.  on windows you usually don&#x27;t need this. one caution: if you ever run it on a company network that inspects https traffic, forcing certifi&#x27;s list can  cause  certificate errors instead of fixing them. # configure ssl context to use certifi certificates ssl_context = ssl.create_default_context(cafile=certifi.where()) os.environ[&quot;ssl_cert_file&quot;] = certifi.where() os.environ[&quot;requests_ca_bundle&quot;] = certifi.where()" data-lines="22-25">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Lines 22–25</span>
+    <h3>SSL certificate setup</h3>
+    <label class="got"><input type="checkbox" data-id="b16"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">22</span><span class="tx"><span class="t-com"># Configure SSL context to use certifi certificates</span></span></div><div class="ln"><span class="no">23</span><span class="tx">ssl_context = ssl.create_default_context(cafile=certifi.where())</span></div><div class="ln"><span class="no">24</span><span class="tx">os.environ[<span class="t-str">&quot;SSL_CERT_FILE&quot;</span>] = certifi.where()</span></div><div class="ln"><span class="no">25</span><span class="tx">os.environ[<span class="t-str">&quot;REQUESTS_CA_BUNDLE&quot;</span>] = certifi.where()</span></div></pre>
+    <div class="expl"><p><b>Line 23</b> builds a security context using certifi's certificate list, and then <b>never uses it</b>.</p>
+<p><b>Lines 24 and 25</b> do the real work. They tell Python, and <code>requests</code> in particular, to trust certifi's list.</p>
+<p>Why it's there: on some Mac Python installs, the built-in certificate list is missing. Every <code>https://</code> request then fails with <code>CERTIFICATE_VERIFY_FAILED</code>. Instructors often add these lines so the script works for everyone in the class.</p><div class="note"><div class="note-h">In our setup · Option A</div><div>On Windows you usually don't need this. One caution: if you ever run it on a company network that inspects HTTPS traffic, forcing certifi's list can <i>cause</i> certificate errors instead of fixing them.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b17" data-phase="setup" data-search="embeddings = openaiembeddings(...)  creates the embedding model. nothing is sent to openai yet; this only sets it up. 
+   model=&quot;text-embedding-3-small&quot; : which openai model. it produces vectors of  1536 numbers . 
+  show_progress_bar=false : don&#x27;t print a progress bar. 
+  chunk_size=50 : send at most 50 texts per api call. (a different &quot;chunk size&quot; from the text splitter&#x27;s. same word, unrelated meaning.) 
+  retry_min_seconds=10 : if openai says &quot;slow down&quot;, wait at least 10 seconds before trying again.   becomes  embeddings = get_embeddings() , which gives ollama  nomic-embed-text , producing vectors of  768  numbers. the openai-only settings are dropped. embeddings = openaiembeddings(     model=&quot;text-embedding-3-small&quot;,     show_progress_bar=false,     chunk_size=50,     retry_min_seconds=10, )" data-lines="28-33">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Lines 28–33</span>
+    <h3>embeddings = OpenAIEmbeddings(...)</h3>
+    <label class="got"><input type="checkbox" data-id="b17"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">28</span><span class="tx">embeddings = OpenAIEmbeddings(</span></div><div class="ln"><span class="no">29</span><span class="tx">    model=<span class="t-str">&quot;text-embedding-3-small&quot;</span>,</span></div><div class="ln"><span class="no">30</span><span class="tx">    show_progress_bar=<span class="t-kw">False</span>,</span></div><div class="ln"><span class="no">31</span><span class="tx">    chunk_size=<span class="t-num">50</span>,</span></div><div class="ln"><span class="no">32</span><span class="tx">    retry_min_seconds=<span class="t-num">10</span>,</span></div><div class="ln"><span class="no">33</span><span class="tx">)</span></div></pre>
+    <div class="expl"><p>Creates the embedding model. Nothing is sent to OpenAI yet; this only sets it up.</p>
+<ul><li><code>model="text-embedding-3-small"</code>: which OpenAI model. It produces vectors of <b>1536 numbers</b>.</li>
+<li><code>show_progress_bar=False</code>: don't print a progress bar.</li>
+<li><code>chunk_size=50</code>: send at most 50 texts per API call. (A different "chunk size" from the text splitter's. Same word, unrelated meaning.)</li>
+<li><code>retry_min_seconds=10</code>: if OpenAI says "slow down", wait at least 10 seconds before trying again.</li></ul><div class="note"><div class="note-h">In our setup · Option A</div><div>Becomes <code>embeddings = get_embeddings()</code>, which gives Ollama <code>nomic-embed-text</code>, producing vectors of <b>768</b> numbers. The OpenAI-only settings are dropped.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b18" data-phase="setup" data-search="# vectorstore = chroma(...)  a commented-out alternative: store the vectors locally in a  chroma_db  folder instead of pinecone. it needs no account and no internet. the  #  means python ignores the line.   # vectorstore = chroma(persist_directory=&quot;chroma_db&quot;, embedding_function=embeddings)" data-lines="34-34">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 34</span>
+    <h3># vectorstore = Chroma(...)</h3>
+    <label class="got"><input type="checkbox" data-id="b18"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">34</span><span class="tx"><span class="t-com"># vectorstore = Chroma(persist_directory=&quot;chroma_db&quot;, embedding_function=embeddings)</span></span></div></pre>
+    <div class="expl"><p>A commented-out alternative: store the vectors locally in a <code>chroma_db</code> folder instead of Pinecone. It needs no account and no internet. The <code>#</code> means Python ignores the line.</p></div>
+  </div>
+</article>
+<article class="card" id="b19" data-phase="setup" data-search="vectorstore = pineconevectorstore(...)  connects to a pinecone index named  langchain-docs  and tells it which embedding model to use. 
+ the index must  already exist  in your pinecone console, and its  dimension must match  the embedding model. with openai&#x27;s model that&#x27;s 1536. a mismatch fails at the first write.  create a  new  index with dimension  768  and metric  cosine . read the name from  .env  ( index_name ) instead of hard-coding it, as you did in 04. vectorstore = pineconevectorstore(     index_name=&quot;langchain-docs&quot;, embedding=embeddings )" data-lines="35-37">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Lines 35–37</span>
+    <h3>vectorstore = PineconeVectorStore(...)</h3>
+    <label class="got"><input type="checkbox" data-id="b19"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">35</span><span class="tx">vectorstore = PineconeVectorStore(</span></div><div class="ln"><span class="no">36</span><span class="tx">    index_name=<span class="t-str">&quot;langchain-docs&quot;</span>, embedding=embeddings</span></div><div class="ln"><span class="no">37</span><span class="tx">)</span></div></pre>
+    <div class="expl"><p>Connects to a Pinecone index named <code>langchain-docs</code> and tells it which embedding model to use.</p>
+<p>The index must <b>already exist</b> in your Pinecone console, and its <b>dimension must match</b> the embedding model. With OpenAI's model that's 1536. A mismatch fails at the first write.</p><div class="note"><div class="note-h">In our setup · Option A</div><div>Create a <b>new</b> index with dimension <b>768</b> and metric <b>cosine</b>. Read the name from <code>.env</code> (<code>INDEX_NAME</code>) instead of hard-coding it, as you did in 04.</div></div></div>
+  </div>
+</article>
+<article class="card" id="b20" data-phase="setup" data-search="tavily_extract = tavilyextract()  creates the extract client. it defaults to  basic  extraction, the cheaper mode.   tavily_extract = tavilyextract()" data-lines="38-38">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 38</span>
+    <h3>tavily_extract = TavilyExtract()</h3>
+    <label class="got"><input type="checkbox" data-id="b20"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">38</span><span class="tx">tavily_extract = TavilyExtract()</span></div></pre>
+    <div class="expl"><p>Creates the Extract client. It defaults to <b>basic</b> extraction, the cheaper mode.</p></div>
+  </div>
+</article>
+<article class="card" id="b21" data-phase="setup" data-search="tavily_map = tavilymap(max_depth=5, max_breadth=20, max_pages=1000)  configures a site explorer that would start at one page and follow links: 
+   max_depth=5 : go at most 5 clicks away from the starting page. 
+  max_breadth=20 : from any page, follow at most 20 links. 
+  max_pages=1000 : stop after 1000 pages in total.  
+  never used.  older versions of this lesson discovered pages this way. this version uses  llms.txt  instead (lines 45 to 52), which is cheaper and more reliable.   tavily_map = tavilymap(max_depth=5, max_breadth=20, max_pages=1000)" data-lines="39-39">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 39</span>
+    <h3>tavily_map = TavilyMap(max_depth=5, max_breadth=20, max_pages=1000)</h3>
+    <label class="got"><input type="checkbox" data-id="b21"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">39</span><span class="tx">tavily_map = TavilyMap(max_depth=<span class="t-num">5</span>, max_breadth=<span class="t-num">20</span>, max_pages=<span class="t-num">1000</span>)</span></div></pre>
+    <div class="expl"><p>Configures a site explorer that would start at one page and follow links:</p>
+<ul><li><code>max_depth=5</code>: go at most 5 clicks away from the starting page.</li>
+<li><code>max_breadth=20</code>: from any page, follow at most 20 links.</li>
+<li><code>max_pages=1000</code>: stop after 1000 pages in total.</li></ul>
+<p><b>Never used.</b> Older versions of this lesson discovered pages this way. This version uses <code>llms.txt</code> instead (lines 45 to 52), which is cheaper and more reliable.</p></div>
+  </div>
+</article>
+<article class="card" id="b22" data-phase="setup" data-search="tavily_crawl = tavilycrawl()  also  never used . same story as line 39.   tavily_crawl = tavilycrawl()" data-lines="40-40">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 40</span>
+    <h3>tavily_crawl = TavilyCrawl()</h3>
+    <label class="got"><input type="checkbox" data-id="b22"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">40</span><span class="tx">tavily_crawl = TavilyCrawl()</span></div></pre>
+    <div class="expl"><p>Also <b>never used</b>. Same story as line 39.</p></div>
+  </div>
+</article>
+<article class="card" id="b23" data-phase="setup" data-search="llms_txt = &quot;https://docs.langchain.com/llms.txt&quot;  a  constant : a value that never changes while the script runs. writing the name in capitals is how python programmers signal &quot;don&#x27;t change this&quot;. 
+  llms.txt  is a newer convention: a plain-text table of contents that a website publishes  specifically for llms and scripts . it lists the site&#x27;s pages with short descriptions.   llms_txt = &quot;https://docs.langchain.com/llms.txt&quot;" data-lines="42-42">
+  <div class="card-head">
+    <span class="pill p-setup">Setup</span>
+    <span class="rng">Line 42</span>
+    <h3>LLMS_TXT = &quot;https://docs.langchain.com/llms.txt&quot;</h3>
+    <label class="got"><input type="checkbox" data-id="b23"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">42</span><span class="tx">LLMS_TXT = <span class="t-str">&quot;https://docs.langchain.com/llms.txt&quot;</span></span></div></pre>
+    <div class="expl"><p>A <b>constant</b>: a value that never changes while the script runs. Writing the name in CAPITALS is how Python programmers signal "don't change this".</p>
+<p><code>llms.txt</code> is a newer convention: a plain-text table of contents that a website publishes <i>specifically for LLMs and scripts</i>. It lists the site's pages with short descriptions.</p></div>
+  </div>
+</article>
+<article class="card" id="b24" data-phase="discover" data-search="def get_documentation_urls() -&gt; list[str]:  defines a function that takes nothing and returns a list of url strings. the  -&amp;gt; list[str]  part is a type hint: it documents the return type and isn&#x27;t enforced. 
+ the line in triple quotes is a  docstring : a description of the function that pycharm shows when you hover over its name. every function in this file has one.   def get_documentation_urls() -&gt; list[str]:     &quot;&quot;&quot;find every langchain python docs page through the site&#x27;s llms.txt.&quot;&quot;&quot;" data-lines="45-46">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Lines 45–46</span>
+    <h3>def get_documentation_urls() -&gt; List[str]:</h3>
+    <label class="got"><input type="checkbox" data-id="b24"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">45</span><span class="tx"><span class="t-kw">def</span> <span class="t-fn">get_documentation_urls</span>() -&gt; List[<span class="t-bi">str</span>]:</span></div><div class="ln"><span class="no">46</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Find every LangChain Python docs page through the site&#x27;s llms.txt.&quot;&quot;&quot;</span></span></div></pre>
+    <div class="expl"><p>Defines a function that takes nothing and returns a list of URL strings. The <code>-&gt; List[str]</code> part is a type hint: it documents the return type and isn't enforced.</p>
+<p>The line in triple quotes is a <b>docstring</b>: a description of the function that PyCharm shows when you hover over its name. Every function in this file has one.</p></div>
+  </div>
+</article>
+<article class="card" id="b25" data-phase="discover" data-search="llms_txt = requests.get(llms_txt, timeout=30).text  downloads the top-level  llms.txt . 
+   timeout=30 : give up if the server hasn&#x27;t answered within 30 seconds. without a timeout, a stuck server could freeze the script forever. 
+  .text : the body of the response, as one long string.        llms_txt = requests.get(llms_txt, timeout=30).text" data-lines="47-47">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 47</span>
+    <h3>llms_txt = requests.get(LLMS_TXT, timeout=30).text</h3>
+    <label class="got"><input type="checkbox" data-id="b25"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">47</span><span class="tx">    llms_txt = requests.get(LLMS_TXT, timeout=<span class="t-num">30</span>).text</span></div></pre>
+    <div class="expl"><p>Downloads the top-level <code>llms.txt</code>.</p>
+<ul><li><code>timeout=30</code>: give up if the server hasn't answered within 30 seconds. Without a timeout, a stuck server could freeze the script forever.</li>
+<li><code>.text</code>: the body of the response, as one long string.</li></ul></div>
+  </div>
+</article>
+<article class="card" id="b26" data-phase="discover" data-search="python_line = next(line for line in llms_txt.splitlines() if &quot;build / python&quot; in line)  reading it from the inside out: 
+   llms_txt.splitlines()  turns the big string into a list of lines. 
+  line for line in ... if &quot;build / python&quot; in line  keeps only the lines containing that phrase. 
+  next(...)  takes the  first  such line.  
+ as of december 2026, the matching line is  - [agent runtime / build / python (245 pages)](https://docs.langchain.com/_llms/agent-runtime/build/python.txt): ... . 
+  fragile:  if langchain renames that section and no line contains the phrase,  next()  raises  stopiteration  and the script crashes. they have renamed it at least once already (it used to start with &quot;agent development lifecycle&quot;), and the code only survived because the phrase &quot;build / python&quot; stayed the same.       python_line = next(line for line in llms_txt.splitlines() if &quot;build / python&quot; in line)" data-lines="48-48">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 48</span>
+    <h3>python_line = next(line for line in llms_txt.splitlines() if &quot;Build / Python&quot; in line)</h3>
+    <label class="got"><input type="checkbox" data-id="b26"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">48</span><span class="tx">    python_line = <span class="t-bi">next</span>(line <span class="t-kw">for</span> line <span class="t-kw">in</span> llms_txt.splitlines() <span class="t-kw">if</span> <span class="t-str">&quot;Build / Python&quot;</span> <span class="t-kw">in</span> line)</span></div></pre>
+    <div class="expl"><p>Reading it from the inside out:</p>
+<ol><li><code>llms_txt.splitlines()</code> turns the big string into a list of lines.</li>
+<li><code>line for line in ... if "Build / Python" in line</code> keeps only the lines containing that phrase.</li>
+<li><code>next(...)</code> takes the <b>first</b> such line.</li></ol>
+<p>As of December 2026, the matching line is <code>- [AGENT RUNTIME / Build / Python (245 pages)](https://docs.langchain.com/_llms/agent-runtime/build/python.txt): ...</code>.</p>
+<p><b>Fragile:</b> if LangChain renames that section and no line contains the phrase, <code>next()</code> raises <code>StopIteration</code> and the script crashes. They have renamed it at least once already (it used to start with "AGENT DEVELOPMENT LIFECYCLE"), and the code only survived because the phrase "Build / Python" stayed the same.</p></div>
+  </div>
+</article>
+<article class="card" id="b27" data-phase="discover" data-search="python_index = re.search(r&quot;\((https://\s+?\.txt)\)&quot;, python_line).group(1)  pulls the url out of that line using a regular expression. piece by piece: 
+    \(   a literal opening bracket  (   
+   (  ...  )   &quot;remember what matches in here&quot;. this is  group 1 .  
+   https://   the literal text  https://   
+   \s+?   one or more non-space characters, as  few  as possible (the  ? )  
+   \.txt   a literal  .txt   
+   \)   a literal closing bracket  )    
+  .group(1)  returns just the remembered part: the url, without the brackets. the  r  before the quotes means &quot;raw string&quot;, so python leaves the backslashes alone for the regex to read.       python_index = re.search(r&quot;\((https://\s+?\.txt)\)&quot;, python_line).group(1)" data-lines="49-49">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 49</span>
+    <h3>python_index = re.search(r&quot;\((https://\S+?\.txt)\)&quot;, python_line).group(1)</h3>
+    <label class="got"><input type="checkbox" data-id="b27"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">49</span><span class="tx">    python_index = re.search(<span class="t-str">r&quot;\((https://\S+?\.txt)\)&quot;</span>, python_line).group(<span class="t-num">1</span>)</span></div></pre>
+    <div class="expl"><p>Pulls the URL out of that line using a regular expression. Piece by piece:</p>
+<table class="mini"><tr><td><code>\(</code></td><td>a literal opening bracket <code>(</code></td></tr>
+<tr><td><code>(</code> ... <code>)</code></td><td>"remember what matches in here". This is <b>group 1</b>.</td></tr>
+<tr><td><code>https://</code></td><td>the literal text <code>https://</code></td></tr>
+<tr><td><code>\S+?</code></td><td>one or more non-space characters, as <b>few</b> as possible (the <code>?</code>)</td></tr>
+<tr><td><code>\.txt</code></td><td>a literal <code>.txt</code></td></tr>
+<tr><td><code>\)</code></td><td>a literal closing bracket <code>)</code></td></tr></table>
+<p><code>.group(1)</code> returns just the remembered part: the URL, without the brackets. The <code>r</code> before the quotes means "raw string", so Python leaves the backslashes alone for the regex to read.</p></div>
+  </div>
+</article>
+<article class="card" id="b28" data-phase="discover" data-search="index = requests.get(python_index, timeout=30).text  downloads that python-section index. it&#x27;s another text file, this time listing about 245 individual pages as markdown links:  [title](https://docs.langchain.com/.../page.md) .       index = requests.get(python_index, timeout=30).text" data-lines="50-50">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 50</span>
+    <h3>index = requests.get(python_index, timeout=30).text</h3>
+    <label class="got"><input type="checkbox" data-id="b28"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">50</span><span class="tx">    index = requests.get(python_index, timeout=<span class="t-num">30</span>).text</span></div></pre>
+    <div class="expl"><p>Downloads that Python-section index. It's another text file, this time listing about 245 individual pages as markdown links: <code>[Title](https://docs.langchain.com/.../page.md)</code>.</p></div>
+  </div>
+</article>
+<article class="card" id="b29" data-phase="discover" data-search="urls = re.findall(r&quot;\((https://docs\.langchain\.com/\s+?\.md)\)&quot;, index)  same pattern idea as line 49, with two differences: 
+  it only matches links on  docs.langchain.com  that end in  .md . 
+  findall  returns  every  match, not just the first.  
+ the result is a list of about 245 urls.       urls = re.findall(r&quot;\((https://docs\.langchain\.com/\s+?\.md)\)&quot;, index)" data-lines="51-51">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 51</span>
+    <h3>urls = re.findall(r&quot;\((https://docs\.langchain\.com/\S+?\.md)\)&quot;, index)</h3>
+    <label class="got"><input type="checkbox" data-id="b29"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">51</span><span class="tx">    urls = re.findall(<span class="t-str">r&quot;\((https://docs\.langchain\.com/\S+?\.md)\)&quot;</span>, index)</span></div></pre>
+    <div class="expl"><p>Same pattern idea as line 49, with two differences:</p>
+<ul><li>It only matches links on <code>docs.langchain.com</code> that end in <code>.md</code>.</li>
+<li><code>findall</code> returns <b>every</b> match, not just the first.</li></ul>
+<p>The result is a list of about 245 URLs.</p></div>
+  </div>
+</article>
+<article class="card" id="b30" data-phase="discover" data-search="return [url for url in urls if &quot;/oss/python/&quot; in url]  a  list comprehension : build a new list containing only the urls that include  /oss/python/ . that&#x27;s the open-source python docs, about 195 pages. langsmith pages and a few others are dropped.       return [url for url in urls if &quot;/oss/python/&quot; in url]" data-lines="52-52">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Line 52</span>
+    <h3>return [url for url in urls if &quot;/oss/python/&quot; in url]</h3>
+    <label class="got"><input type="checkbox" data-id="b30"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">52</span><span class="tx">    <span class="t-kw">return</span> [url <span class="t-kw">for</span> url <span class="t-kw">in</span> urls <span class="t-kw">if</span> <span class="t-str">&quot;/oss/python/&quot;</span> <span class="t-kw">in</span> url]</span></div></pre>
+    <div class="expl"><p>A <b>list comprehension</b>: build a new list containing only the URLs that include <code>/oss/python/</code>. That's the open-source Python docs, about 195 pages. LangSmith pages and a few others are dropped.</p></div>
+  </div>
+</article>
+<article class="card" id="b31" data-phase="discover" data-search="def chunk_urls(urls, chunk_size=20)  splits a long list into groups of 20. 
+  range(0, len(urls), chunk_size)  counts 0, 20, 40, 60, and so on.  urls[i : i + chunk_size]   slices  out positions i up to (not including) i+20. the last group can be shorter. 
+ with about 195 urls you get  10 groups : nine of 20 and one of about 15. 
+ why 20: tavily extract takes a limited number of urls per request, so you have to send them in groups.   def chunk_urls(urls: list[str], chunk_size: int = 20) -&gt; list[list[str]]:     &quot;&quot;&quot;split the urls into batches for tavilyextract.&quot;&quot;&quot;     return [urls[i : i + chunk_size] for i in range(0, len(urls), chunk_size)]" data-lines="55-57">
+  <div class="card-head">
+    <span class="pill p-discover">Discover</span>
+    <span class="rng">Lines 55–57</span>
+    <h3>def chunk_urls(urls, chunk_size=20)</h3>
+    <label class="got"><input type="checkbox" data-id="b31"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">55</span><span class="tx"><span class="t-kw">def</span> <span class="t-fn">chunk_urls</span>(urls: List[<span class="t-bi">str</span>], chunk_size: <span class="t-bi">int</span> = <span class="t-num">20</span>) -&gt; List[List[<span class="t-bi">str</span>]]:</span></div><div class="ln"><span class="no">56</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Split the URLs into batches for TavilyExtract.&quot;&quot;&quot;</span></span></div><div class="ln"><span class="no">57</span><span class="tx">    <span class="t-kw">return</span> [urls[i : i + chunk_size] <span class="t-kw">for</span> i <span class="t-kw">in</span> <span class="t-bi">range</span>(<span class="t-num">0</span>, <span class="t-bi">len</span>(urls), chunk_size)]</span></div></pre>
+    <div class="expl"><p>Splits a long list into groups of 20.</p>
+<p><code>range(0, len(urls), chunk_size)</code> counts 0, 20, 40, 60, and so on. <code>urls[i : i + chunk_size]</code> <b>slices</b> out positions i up to (not including) i+20. The last group can be shorter.</p>
+<p>With about 195 URLs you get <b>10 groups</b>: nine of 20 and one of about 15.</p>
+<p>Why 20: Tavily Extract takes a limited number of URLs per request, so you have to send them in groups.</p></div>
+  </div>
+</article>
+<article class="card" id="b32" data-phase="extract" data-search="async def extract_batch(urls, batch_num)   async def  makes this a  coroutine : a function that can pause while it waits, letting other work run in the meantime. 
+ calling it doesn&#x27;t run it. it returns a &quot;promise to run&quot; that runs only when something  await s it or  gather s it (line 73).   async def extract_batch(urls: list[str], batch_num: int) -&gt; list[dict[str, any]]:     &quot;&quot;&quot;extract one batch of urls with tavilyextract.&quot;&quot;&quot;" data-lines="60-61">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Lines 60–61</span>
+    <h3>async def extract_batch(urls, batch_num)</h3>
+    <label class="got"><input type="checkbox" data-id="b32"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">60</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">extract_batch</span>(urls: List[<span class="t-bi">str</span>], batch_num: <span class="t-bi">int</span>) -&gt; List[Dict[<span class="t-bi">str</span>, Any]]:</span></div><div class="ln"><span class="no">61</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Extract one batch of URLs with TavilyExtract.&quot;&quot;&quot;</span></span></div></pre>
+    <div class="expl"><p><code>async def</code> makes this a <b>coroutine</b>: a function that can pause while it waits, letting other work run in the meantime.</p>
+<p>Calling it doesn't run it. It returns a "promise to run" that runs only when something <code>await</code>s it or <code>gather</code>s it (line 73).</p></div>
+  </div>
+</article>
+<article class="card" id="b33" data-phase="extract" data-search="log_info(...)  prints a progress message. this comes from  logger.py .       log_info(f&quot;🔄 tavilyextract: processing batch {batch_num} with {len(urls)} urls&quot;)" data-lines="62-62">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Line 62</span>
+    <h3>log_info(...)</h3>
+    <label class="got"><input type="checkbox" data-id="b33"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">62</span><span class="tx">    log_info(<span class="t-str">f&quot;🔄 TavilyExtract: Processing batch {batch_num} with {len(urls)} URLs&quot;</span>)</span></div></pre>
+    <div class="expl"><p>Prints a progress message. This comes from <code>logger.py</code>.</p></div>
+  </div>
+</article>
+<article class="card" id="b34" data-phase="extract" data-search="response = await tavily_extract.ainvoke(input={&quot;urls&quot;: urls})  the line that actually calls tavily. 
+   ainvoke  is the  async  version of  invoke . most langchain components have both. 
+  await  means &quot;pause this coroutine until tavily answers, and let the other batches run meanwhile&quot;. this is where the time saving comes from.  
+ tavily fetches the 20 pages on its servers, strips out the layout, and sends back clean text. 
+  cost:  basic extract is  1 credit per 5 successful urls , and failed urls are free. so a batch of 20 costs about 4 credits, and the whole run about 40. the free plan gives you 1,000 credits a month.       response = await tavily_extract.ainvoke(input={&quot;urls&quot;: urls})" data-lines="63-63">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Line 63</span>
+    <h3>response = await tavily_extract.ainvoke(input={&quot;urls&quot;: urls})</h3>
+    <label class="got"><input type="checkbox" data-id="b34"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">63</span><span class="tx">    response = <span class="t-kw">await</span> tavily_extract.ainvoke(input={<span class="t-str">&quot;urls&quot;</span>: urls})</span></div></pre>
+    <div class="expl"><p>The line that actually calls Tavily.</p>
+<ul><li><code>ainvoke</code> is the <b>async</b> version of <code>invoke</code>. Most LangChain components have both.</li>
+<li><code>await</code> means "pause this coroutine until Tavily answers, and let the other batches run meanwhile". This is where the time saving comes from.</li></ul>
+<p>Tavily fetches the 20 pages on its servers, strips out the layout, and sends back clean text.</p>
+<p><b>Cost:</b> basic extract is <b>1 credit per 5 successful URLs</b>, and failed URLs are free. So a batch of 20 costs about 4 credits, and the whole run about 40. The free plan gives you 1,000 credits a month.</p></div>
+  </div>
+</article>
+<article class="card" id="b35" data-phase="extract" data-search="results = response.get(&quot;results&quot;, [])  the response is a dictionary.  &quot;results&quot;  holds a list with one entry per page that worked, each with a  url  and its  raw_content . 
+  .get(&quot;results&quot;, [])  means &quot;give me  results , or an empty list if that key is missing&quot;. it&#x27;s a safe way to read a key that might not be there.       results = response.get(&quot;results&quot;, [])" data-lines="64-64">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Line 64</span>
+    <h3>results = response.get(&quot;results&quot;, [])</h3>
+    <label class="got"><input type="checkbox" data-id="b35"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">64</span><span class="tx">    results = response.get(<span class="t-str">&quot;results&quot;</span>, [])</span></div></pre>
+    <div class="expl"><p>The response is a dictionary. <code>"results"</code> holds a list with one entry per page that worked, each with a <code>url</code> and its <code>raw_content</code>.</p>
+<p><code>.get("results", [])</code> means "give me <code>results</code>, or an empty list if that key is missing". It's a safe way to read a key that might not be there.</p></div>
+  </div>
+</article>
+<article class="card" id="b36" data-phase="extract" data-search="log + return  reports how many pages came back, and returns them.       log_success(f&quot;tavilyextract: completed batch {batch_num} - {len(results)} pages&quot;)     return results" data-lines="65-66">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Lines 65–66</span>
+    <h3>log + return</h3>
+    <label class="got"><input type="checkbox" data-id="b36"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">65</span><span class="tx">    log_success(<span class="t-str">f&quot;TavilyExtract: Completed batch {batch_num} - {len(results)} pages&quot;</span>)</span></div><div class="ln"><span class="no">66</span><span class="tx">    <span class="t-kw">return</span> results</span></div></pre>
+    <div class="expl"><p>Reports how many pages came back, and returns them.</p></div>
+  </div>
+</article>
+<article class="card" id="b37" data-phase="extract" data-search="async def async_extract(url_batches)  the coordinator: it runs every batch, collects the results, and converts them into  document s.   async def async_extract(url_batches: list[list[str]]) -&gt; list[document]:     &quot;&quot;&quot;extract all batches concurrently and turn each page into a langchain document.&quot;&quot;&quot;     log_header(&quot;document extraction phase&quot;)" data-lines="69-71">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Lines 69–71</span>
+    <h3>async def async_extract(url_batches)</h3>
+    <label class="got"><input type="checkbox" data-id="b37"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">69</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">async_extract</span>(url_batches: List[List[<span class="t-bi">str</span>]]) -&gt; List[Document]:</span></div><div class="ln"><span class="no">70</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Extract all batches concurrently and turn each page into a LangChain Document.&quot;&quot;&quot;</span></span></div><div class="ln"><span class="no">71</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENT EXTRACTION PHASE&quot;</span>)</span></div></pre>
+    <div class="expl"><p>The coordinator: it runs every batch, collects the results, and converts them into <code>Document</code>s.</p></div>
+  </div>
+</article>
+<article class="card" id="b38" data-phase="extract" data-search="tasks = [extract_batch(batch, i + 1) for i, batch in enumerate(url_batches)]  creates one coroutine per batch.  nothing runs yet : these are 10 &quot;promises to run&quot;. 
+  enumerate  numbers the batches (0, 1, 2, ...).  i + 1  makes the numbers start at 1 for human-friendly log messages.       tasks = [extract_batch(batch, i + 1) for i, batch in enumerate(url_batches)]" data-lines="72-72">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Line 72</span>
+    <h3>tasks = [extract_batch(batch, i + 1) for i, batch in enumerate(url_batches)]</h3>
+    <label class="got"><input type="checkbox" data-id="b38"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">72</span><span class="tx">    tasks = [extract_batch(batch, i + <span class="t-num">1</span>) <span class="t-kw">for</span> i, batch <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(url_batches)]</span></div></pre>
+    <div class="expl"><p>Creates one coroutine per batch. <b>Nothing runs yet</b>: these are 10 "promises to run".</p>
+<p><code>enumerate</code> numbers the batches (0, 1, 2, ...). <code>i + 1</code> makes the numbers start at 1 for human-friendly log messages.</p></div>
+  </div>
+</article>
+<article class="card" id="b39" data-phase="extract" data-search="results = await asyncio.gather(*tasks, return_exceptions=true)   this line is the reason the file uses async.   gather  starts all 10 batches at once and waits until every one has finished. 
+  sequentially, 10 batches would take about 10× the time of one. 
+ concurrently, they take about as long as the slowest single batch.  
+ the  *  unpacks the list, so  gather(*tasks)  is the same as writing  gather(task1, task2, ...) . 
+  return_exceptions=true  means that if a batch crashes, its error is  returned as a value  instead of stopping everything. the other batches carry on.       results = await asyncio.gather(*tasks, return_exceptions=true)" data-lines="73-73">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Line 73</span>
+    <h3>results = await asyncio.gather(*tasks, return_exceptions=True)</h3>
+    <label class="got"><input type="checkbox" data-id="b39"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">73</span><span class="tx">    results = <span class="t-kw">await</span> asyncio.gather(*tasks, return_exceptions=<span class="t-kw">True</span>)</span></div></pre>
+    <div class="expl"><p><b>This line is the reason the file uses async.</b> <code>gather</code> starts all 10 batches at once and waits until every one has finished.</p>
+<ul><li>Sequentially, 10 batches would take about 10× the time of one.</li>
+<li>Concurrently, they take about as long as the slowest single batch.</li></ul>
+<p>The <code>*</code> unpacks the list, so <code>gather(*tasks)</code> is the same as writing <code>gather(task1, task2, ...)</code>.</p>
+<p><code>return_exceptions=True</code> means that if a batch crashes, its error is <b>returned as a value</b> instead of stopping everything. The other batches carry on.</p></div>
+  </div>
+</article>
+<article class="card" id="b40" data-phase="extract" data-search="turning results into documents  goes through each batch&#x27;s result: 
+   lines 77 to 79:  if the result is an error (the batch failed), log it and  continue , which means skip to the next batch. 
+  lines 81 to 83:  if a page came back empty, log a warning and skip it. 
+  lines 84 to 89:  otherwise, wrap the page in a  document , with the text as  page_content  and  {&quot;source&quot;: url}  as metadata.  
+ that  source  is what lets a future answer say  which page  it came from. in project 04 we noticed that citations were missing, and this is the piece that makes them possible.       all_docs = []     for batch_num, batch_results in enumerate(results, start=1):         if isinstance(batch_results, exception):             log_error(f&quot;tavilyextract: batch {batch_num} failed - {batch_results}&quot;)             continue         for result in batch_results:             if not result.get(&quot;raw_content&quot;):                 log_warning(f&quot;tavilyextract: skipping {result.get(&#x27;url&#x27;)} - no content&quot;)                 continue             all_docs.append(                 document(                     page_content=result[&quot;raw_content&quot;],                     metadata={&quot;source&quot;: result[&quot;url&quot;]},                 )             )" data-lines="75-89">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Lines 75–89</span>
+    <h3>Turning results into Documents</h3>
+    <label class="got"><input type="checkbox" data-id="b40"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">75</span><span class="tx">    all_docs = []</span></div><div class="ln"><span class="no">76</span><span class="tx">    <span class="t-kw">for</span> batch_num, batch_results <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(results, start=<span class="t-num">1</span>):</span></div><div class="ln"><span class="no">77</span><span class="tx">        <span class="t-kw">if</span> <span class="t-bi">isinstance</span>(batch_results, <span class="t-bi">Exception</span>):</span></div><div class="ln"><span class="no">78</span><span class="tx">            log_error(<span class="t-str">f&quot;TavilyExtract: Batch {batch_num} failed - {batch_results}&quot;</span>)</span></div><div class="ln"><span class="no">79</span><span class="tx">            <span class="t-kw">continue</span></span></div><div class="ln"><span class="no">80</span><span class="tx">        <span class="t-kw">for</span> result <span class="t-kw">in</span> batch_results:</span></div><div class="ln"><span class="no">81</span><span class="tx">            <span class="t-kw">if</span> <span class="t-kw">not</span> result.get(<span class="t-str">&quot;raw_content&quot;</span>):</span></div><div class="ln"><span class="no">82</span><span class="tx">                log_warning(<span class="t-str">f&quot;TavilyExtract: Skipping {result.get(&#x27;url&#x27;)} - no content&quot;</span>)</span></div><div class="ln"><span class="no">83</span><span class="tx">                <span class="t-kw">continue</span></span></div><div class="ln"><span class="no">84</span><span class="tx">            all_docs.append(</span></div><div class="ln"><span class="no">85</span><span class="tx">                Document(</span></div><div class="ln"><span class="no">86</span><span class="tx">                    page_content=result[<span class="t-str">&quot;raw_content&quot;</span>],</span></div><div class="ln"><span class="no">87</span><span class="tx">                    metadata={<span class="t-str">&quot;source&quot;</span>: result[<span class="t-str">&quot;url&quot;</span>]},</span></div><div class="ln"><span class="no">88</span><span class="tx">                )</span></div><div class="ln"><span class="no">89</span><span class="tx">            )</span></div></pre>
+    <div class="expl"><p>Goes through each batch's result:</p>
+<ul><li><b>Lines 77 to 79:</b> if the result is an error (the batch failed), log it and <code>continue</code>, which means skip to the next batch.</li>
+<li><b>Lines 81 to 83:</b> if a page came back empty, log a warning and skip it.</li>
+<li><b>Lines 84 to 89:</b> otherwise, wrap the page in a <code>Document</code>, with the text as <code>page_content</code> and <code>{"source": url}</code> as metadata.</li></ul>
+<p>That <code>source</code> is what lets a future answer say <i>which page</i> it came from. In project 04 we noticed that citations were missing, and this is the piece that makes them possible.</p></div>
+  </div>
+</article>
+<article class="card" id="b41" data-phase="extract" data-search="log + return all_docs  reports the total and returns the list. you&#x27;d expect about 195 documents, minus any failures.       log_success(f&quot;tavilyextract: extracted {len(all_docs)} documents&quot;)     return all_docs" data-lines="90-91">
+  <div class="card-head">
+    <span class="pill p-extract">Extract</span>
+    <span class="rng">Lines 90–91</span>
+    <h3>log + return all_docs</h3>
+    <label class="got"><input type="checkbox" data-id="b41"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">90</span><span class="tx">    log_success(<span class="t-str">f&quot;TavilyExtract: Extracted {len(all_docs)} documents&quot;</span>)</span></div><div class="ln"><span class="no">91</span><span class="tx">    <span class="t-kw">return</span> all_docs</span></div></pre>
+    <div class="expl"><p>Reports the total and returns the list. You'd expect about 195 documents, minus any failures.</p></div>
+  </div>
+</article>
+<article class="card" id="b42" data-phase="index" data-search="async def index_documents_async(documents, batch_size=50)  stores the chunks in pinecone.  batch_size=50  is only the  default .  main()  actually passes  500  on line 164.   async def index_documents_async(documents: list[document], batch_size: int = 50):     &quot;&quot;&quot;process documents in batches asynchronously.&quot;&quot;&quot;" data-lines="94-95">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 94–95</span>
+    <h3>async def index_documents_async(documents, batch_size=50)</h3>
+    <label class="got"><input type="checkbox" data-id="b42"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">94</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">index_documents_async</span>(documents: List[Document], batch_size: <span class="t-bi">int</span> = <span class="t-num">50</span>):</span></div><div class="ln"><span class="no">95</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Process documents in batches asynchronously.&quot;&quot;&quot;</span></span></div></pre>
+    <div class="expl"><p>Stores the chunks in Pinecone. <code>batch_size=50</code> is only the <b>default</b>. <code>main()</code> actually passes <code>500</code> on line 164.</p></div>
+  </div>
+</article>
+<article class="card" id="b43" data-phase="index" data-search="logging + making batches  prints headings, then slices the chunk list into batches of  batch_size , using the same slicing trick as  chunk_urls . with about 1,000 to 1,500 chunks and batches of 500, you get  2 to 3 batches .       log_header(&quot;vector storage phase&quot;)     log_info(         f&quot;📚 vectorstore indexing: preparing to add {len(documents)} documents to vector store&quot;,         colors.darkcyan,     )      # create batches     batches = [         documents[i : i + batch_size] for i in range(0, len(documents), batch_size)     ]      log_info(         f&quot;📦 vectorstore indexing: split into {len(batches)} batches of {batch_size} documents each&quot;     )" data-lines="96-109">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 96–109</span>
+    <h3>Logging + making batches</h3>
+    <label class="got"><input type="checkbox" data-id="b43"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">96</span><span class="tx">    log_header(<span class="t-str">&quot;VECTOR STORAGE PHASE&quot;</span>)</span></div><div class="ln"><span class="no">97</span><span class="tx">    log_info(</span></div><div class="ln"><span class="no">98</span><span class="tx">        <span class="t-str">f&quot;📚 VectorStore Indexing: Preparing to add {len(documents)} documents to vector store&quot;</span>,</span></div><div class="ln"><span class="no">99</span><span class="tx">        Colors.DARKCYAN,</span></div><div class="ln"><span class="no">100</span><span class="tx">    )</span></div><div class="ln"><span class="no">101</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">102</span><span class="tx">    <span class="t-com"># Create batches</span></span></div><div class="ln"><span class="no">103</span><span class="tx">    batches = [</span></div><div class="ln"><span class="no">104</span><span class="tx">        documents[i : i + batch_size] <span class="t-kw">for</span> i <span class="t-kw">in</span> <span class="t-bi">range</span>(<span class="t-num">0</span>, <span class="t-bi">len</span>(documents), batch_size)</span></div><div class="ln"><span class="no">105</span><span class="tx">    ]</span></div><div class="ln"><span class="no">106</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">107</span><span class="tx">    log_info(</span></div><div class="ln"><span class="no">108</span><span class="tx">        <span class="t-str">f&quot;📦 VectorStore Indexing: Split into {len(batches)} batches of {batch_size} documents each&quot;</span></span></div><div class="ln"><span class="no">109</span><span class="tx">    )</span></div></pre>
+    <div class="expl"><p>Prints headings, then slices the chunk list into batches of <code>batch_size</code>, using the same slicing trick as <code>chunk_urls</code>. With about 1,000 to 1,500 chunks and batches of 500, you get <b>2 to 3 batches</b>.</p></div>
+  </div>
+</article>
+<article class="card" id="b44" data-phase="index" data-search="async def add_batch(batch, batch_num)  a function defined  inside  another function (the comment above it is just a note for humans). it can see  batches  from the surrounding function and  vectorstore  from the top of the file. 
+  try:  starts a block whose errors are caught by the  except  on line 118 instead of crashing the script.       # process all batches concurrently     async def add_batch(batch: list[document], batch_num: int):         try:" data-lines="111-113">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 111–113</span>
+    <h3>async def add_batch(batch, batch_num)</h3>
+    <label class="got"><input type="checkbox" data-id="b44"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">111</span><span class="tx">    <span class="t-com"># Process all batches concurrently</span></span></div><div class="ln"><span class="no">112</span><span class="tx">    <span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">add_batch</span>(batch: List[Document], batch_num: <span class="t-bi">int</span>):</span></div><div class="ln"><span class="no">113</span><span class="tx">        <span class="t-kw">try</span>:</span></div></pre>
+    <div class="expl"><p>A function defined <b>inside</b> another function (the comment above it is just a note for humans). It can see <code>batches</code> from the surrounding function and <code>vectorstore</code> from the top of the file.</p>
+<p><code>try:</code> starts a block whose errors are caught by the <code>except</code> on line 118 instead of crashing the script.</p></div>
+  </div>
+</article>
+<article class="card" id="b45" data-phase="index" data-search="await asyncio.to_thread(vectorstore.add_documents, batch)  the line that writes to pinecone. inside  add_documents , two things happen: 
+  every chunk is sent to the embedding model and comes back as a vector. 
+ the vectors, plus each chunk&#x27;s text and metadata, are uploaded ( upserted ) to the index.  
+  add_documents  is an ordinary, non-async function: it blocks until it&#x27;s done.  asyncio.to_thread  runs it on a separate worker thread, so the batches can overlap. 
+  hidden problem:  every chunk gets a  random id . run the script twice and pinecone stores every chunk twice. your search results then fill up with copies.               await asyncio.to_thread(vectorstore.add_documents, batch)" data-lines="114-114">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Line 114</span>
+    <h3>await asyncio.to_thread(vectorstore.add_documents, batch)</h3>
+    <label class="got"><input type="checkbox" data-id="b45"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">114</span><span class="tx">            <span class="t-kw">await</span> asyncio.to_thread(vectorstore.add_documents, batch)</span></div></pre>
+    <div class="expl"><p>The line that writes to Pinecone. Inside <code>add_documents</code>, two things happen:</p>
+<ol><li>Every chunk is sent to the embedding model and comes back as a vector.</li>
+<li>The vectors, plus each chunk's text and metadata, are uploaded (<b>upserted</b>) to the index.</li></ol>
+<p><code>add_documents</code> is an ordinary, non-async function: it blocks until it's done. <code>asyncio.to_thread</code> runs it on a separate worker thread, so the batches can overlap.</p>
+<p><b>Hidden problem:</b> every chunk gets a <b>random ID</b>. Run the script twice and Pinecone stores every chunk twice. Your search results then fill up with copies.</p></div>
+  </div>
+</article>
+<article class="card" id="b46" data-phase="index" data-search="success / failure for one batch  on success, log it and return  true . on any error, log it and return  false . the error is  swallowed : the script carries on as if nothing serious happened.               log_success(                 f&quot;vectorstore indexing: successfully added batch {batch_num}/{len(batches)} ({len(batch)} documents)&quot;             )         except exception as e:             log_error(f&quot;vectorstore indexing: failed to add batch {batch_num} - {e}&quot;)             return false         return true" data-lines="115-121">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 115–121</span>
+    <h3>Success / failure for one batch</h3>
+    <label class="got"><input type="checkbox" data-id="b46"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">115</span><span class="tx">            log_success(</span></div><div class="ln"><span class="no">116</span><span class="tx">                <span class="t-str">f&quot;VectorStore Indexing: Successfully added batch {batch_num}/{len(batches)} ({len(batch)} documents)&quot;</span></span></div><div class="ln"><span class="no">117</span><span class="tx">            )</span></div><div class="ln"><span class="no">118</span><span class="tx">        <span class="t-kw">except</span> <span class="t-bi">Exception</span> <span class="t-kw">as</span> e:</span></div><div class="ln"><span class="no">119</span><span class="tx">            log_error(<span class="t-str">f&quot;VectorStore Indexing: Failed to add batch {batch_num} - {e}&quot;</span>)</span></div><div class="ln"><span class="no">120</span><span class="tx">            <span class="t-kw">return</span> <span class="t-kw">False</span></span></div><div class="ln"><span class="no">121</span><span class="tx">        <span class="t-kw">return</span> <span class="t-kw">True</span></span></div></pre>
+    <div class="expl"><p>On success, log it and return <code>True</code>. On any error, log it and return <code>False</code>. The error is <b>swallowed</b>: the script carries on as if nothing serious happened.</p></div>
+  </div>
+</article>
+<article class="card" id="b47" data-phase="index" data-search="run all batches together  same  gather  pattern as line 73, this time running all pinecone writes concurrently.       # process batches concurrently     tasks = [add_batch(batch, i + 1) for i, batch in enumerate(batches)]     results = await asyncio.gather(*tasks, return_exceptions=true)" data-lines="123-125">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 123–125</span>
+    <h3>Run all batches together</h3>
+    <label class="got"><input type="checkbox" data-id="b47"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">123</span><span class="tx">    <span class="t-com"># Process batches concurrently</span></span></div><div class="ln"><span class="no">124</span><span class="tx">    tasks = [add_batch(batch, i + <span class="t-num">1</span>) <span class="t-kw">for</span> i, batch <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(batches)]</span></div><div class="ln"><span class="no">125</span><span class="tx">    results = <span class="t-kw">await</span> asyncio.gather(*tasks, return_exceptions=<span class="t-kw">True</span>)</span></div></pre>
+    <div class="expl"><p>Same <code>gather</code> pattern as line 73, this time running all Pinecone writes concurrently.</p></div>
+  </div>
+</article>
+<article class="card" id="b48" data-phase="index" data-search="count and report   sum(1 for result in results if result is true)  counts the successes. if every batch worked, it prints success, otherwise a warning. 
+ a warning is all you get, though. even if  0 of 3  batches worked, the script continues to the end and prints &quot;🎉 finished successfully!&quot; (line 167).       # count successful batches     successful = sum(1 for result in results if result is true)      if successful == len(batches):         log_success(             f&quot;vectorstore indexing: all batches processed successfully! ({successful}/{len(batches)})&quot;         )     else:         log_warning(             f&quot;vectorstore indexing: processed {successful}/{len(batches)} batches successfully&quot;         )" data-lines="127-137">
+  <div class="card-head">
+    <span class="pill p-index">Index</span>
+    <span class="rng">Lines 127–137</span>
+    <h3>Count and report</h3>
+    <label class="got"><input type="checkbox" data-id="b48"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">127</span><span class="tx">    <span class="t-com"># Count successful batches</span></span></div><div class="ln"><span class="no">128</span><span class="tx">    successful = <span class="t-bi">sum</span>(<span class="t-num">1</span> <span class="t-kw">for</span> result <span class="t-kw">in</span> results <span class="t-kw">if</span> result <span class="t-kw">is</span> <span class="t-kw">True</span>)</span></div><div class="ln"><span class="no">129</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">130</span><span class="tx">    <span class="t-kw">if</span> successful == <span class="t-bi">len</span>(batches):</span></div><div class="ln"><span class="no">131</span><span class="tx">        log_success(</span></div><div class="ln"><span class="no">132</span><span class="tx">            <span class="t-str">f&quot;VectorStore Indexing: All batches processed successfully! ({successful}/{len(batches)})&quot;</span></span></div><div class="ln"><span class="no">133</span><span class="tx">        )</span></div><div class="ln"><span class="no">134</span><span class="tx">    <span class="t-kw">else</span>:</span></div><div class="ln"><span class="no">135</span><span class="tx">        log_warning(</span></div><div class="ln"><span class="no">136</span><span class="tx">            <span class="t-str">f&quot;VectorStore Indexing: Processed {successful}/{len(batches)} batches successfully&quot;</span></span></div><div class="ln"><span class="no">137</span><span class="tx">        )</span></div></pre>
+    <div class="expl"><p><code>sum(1 for result in results if result is True)</code> counts the successes. If every batch worked, it prints success, otherwise a warning.</p>
+<p>A warning is all you get, though. Even if <b>0 of 3</b> batches worked, the script continues to the end and prints "🎉 finished successfully!" (line 167).</p></div>
+  </div>
+</article>
+<article class="card" id="b49" data-phase="main" data-search="async def main()  the conductor: it calls each phase in order.   async def main():     &quot;&quot;&quot;main async function to orchestrate the entire process.&quot;&quot;&quot;" data-lines="140-141">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 140–141</span>
+    <h3>async def main()</h3>
+    <label class="got"><input type="checkbox" data-id="b49"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">140</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">main</span>():</span></div><div class="ln"><span class="no">141</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Main async function to orchestrate the entire process.&quot;&quot;&quot;</span></span></div></pre>
+    <div class="expl"><p>The conductor: it calls each phase in order.</p></div>
+  </div>
+</article>
+<article class="card" id="b50" data-phase="main" data-search="phase 1: discover  prints a heading, then calls  get_documentation_urls()  to get about 195 urls.       log_header(&quot;documentation ingestion pipeline&quot;)      log_info(f&quot;📄 llms.txt: reading the documentation index from {llms_txt}&quot;, colors.purple)     urls = get_documentation_urls()     log_success(f&quot;llms.txt: found {len(urls)} documentation pages&quot;)" data-lines="142-146">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 142–146</span>
+    <h3>Phase 1: discover</h3>
+    <label class="got"><input type="checkbox" data-id="b50"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">142</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENTATION INGESTION PIPELINE&quot;</span>)</span></div><div class="ln"><span class="no">143</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">144</span><span class="tx">    log_info(<span class="t-str">f&quot;📄 llms.txt: Reading the documentation index from {LLMS_TXT}&quot;</span>, Colors.PURPLE)</span></div><div class="ln"><span class="no">145</span><span class="tx">    urls = get_documentation_urls()</span></div><div class="ln"><span class="no">146</span><span class="tx">    log_success(<span class="t-str">f&quot;llms.txt: Found {len(urls)} documentation pages&quot;</span>)</span></div></pre>
+    <div class="expl"><p>Prints a heading, then calls <code>get_documentation_urls()</code> to get about 195 URLs.</p></div>
+  </div>
+</article>
+<article class="card" id="b51" data-phase="main" data-search="phase 2: extract  splits the urls into groups of 20, then  await s the extraction, which turns about 195 pages into about 195  document s.       url_batches = chunk_urls(urls, chunk_size=20)     all_docs = await async_extract(url_batches)" data-lines="148-149">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 148–149</span>
+    <h3>Phase 2: extract</h3>
+    <label class="got"><input type="checkbox" data-id="b51"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">148</span><span class="tx">    url_batches = chunk_urls(urls, chunk_size=<span class="t-num">20</span>)</span></div><div class="ln"><span class="no">149</span><span class="tx">    all_docs = <span class="t-kw">await</span> async_extract(url_batches)</span></div></pre>
+    <div class="expl"><p>Splits the URLs into groups of 20, then <code>await</code>s the extraction, which turns about 195 pages into about 195 <code>Document</code>s.</p></div>
+  </div>
+</article>
+<article class="card" id="b52" data-phase="main" data-search="phase 3: chunk  creates the splitter with  chunk_size=4000  and  chunk_overlap=200 . 
+  sizes are in  characters , not words or tokens. 4,000 characters is about 600 to 700 english words. 
+  overlap : each chunk repeats the last 200 characters of the one before it. if a sentence is cut at a boundary, it still appears whole in one of the two chunks. 
+ why so big? in project 04 you used 1,000. docs pages contain code examples, and small chunks would cut a function in half, making both halves useless on their own.  
+  split_documents  copies each document&#x27;s metadata onto all of its chunks, so every chunk still knows its  source  url.       # split documents into chunks     log_header(&quot;document chunking phase&quot;)     log_info(         f&quot;✂️  text splitter: processing {len(all_docs)} documents with 4000 chunk size and 200 overlap&quot;,         colors.yellow,     )     text_splitter = recursivecharactertextsplitter(chunk_size=4000, chunk_overlap=200)     splitted_docs = text_splitter.split_documents(all_docs)     log_success(         f&quot;text splitter: created {len(splitted_docs)} chunks from {len(all_docs)} documents&quot;     )" data-lines="151-161">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 151–161</span>
+    <h3>Phase 3: chunk</h3>
+    <label class="got"><input type="checkbox" data-id="b52"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">151</span><span class="tx">    <span class="t-com"># Split documents into chunks</span></span></div><div class="ln"><span class="no">152</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENT CHUNKING PHASE&quot;</span>)</span></div><div class="ln"><span class="no">153</span><span class="tx">    log_info(</span></div><div class="ln"><span class="no">154</span><span class="tx">        <span class="t-str">f&quot;✂️  Text Splitter: Processing {len(all_docs)} documents with 4000 chunk size and 200 overlap&quot;</span>,</span></div><div class="ln"><span class="no">155</span><span class="tx">        Colors.YELLOW,</span></div><div class="ln"><span class="no">156</span><span class="tx">    )</span></div><div class="ln"><span class="no">157</span><span class="tx">    text_splitter = RecursiveCharacterTextSplitter(chunk_size=<span class="t-num">4000</span>, chunk_overlap=<span class="t-num">200</span>)</span></div><div class="ln"><span class="no">158</span><span class="tx">    splitted_docs = text_splitter.split_documents(all_docs)</span></div><div class="ln"><span class="no">159</span><span class="tx">    log_success(</span></div><div class="ln"><span class="no">160</span><span class="tx">        <span class="t-str">f&quot;Text Splitter: Created {len(splitted_docs)} chunks from {len(all_docs)} documents&quot;</span></span></div><div class="ln"><span class="no">161</span><span class="tx">    )</span></div></pre>
+    <div class="expl"><p>Creates the splitter with <code>chunk_size=4000</code> and <code>chunk_overlap=200</code>.</p>
+<ul><li>Sizes are in <b>characters</b>, not words or tokens. 4,000 characters is about 600 to 700 English words.</li>
+<li><b>Overlap</b>: each chunk repeats the last 200 characters of the one before it. If a sentence is cut at a boundary, it still appears whole in one of the two chunks.</li>
+<li>Why so big? In project 04 you used 1,000. Docs pages contain code examples, and small chunks would cut a function in half, making both halves useless on their own.</li></ul>
+<p><code>split_documents</code> copies each document's metadata onto all of its chunks, so every chunk still knows its <code>source</code> URL.</p></div>
+  </div>
+</article>
+<article class="card" id="b53" data-phase="main" data-search="phase 4: index  sends all chunks to pinecone, in batches of 500.       # process documents asynchronously     await index_documents_async(splitted_docs, batch_size=500)" data-lines="163-164">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 163–164</span>
+    <h3>Phase 4: index</h3>
+    <label class="got"><input type="checkbox" data-id="b53"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">163</span><span class="tx">    <span class="t-com"># Process documents asynchronously</span></span></div><div class="ln"><span class="no">164</span><span class="tx">    <span class="t-kw">await</span> index_documents_async(splitted_docs, batch_size=<span class="t-num">500</span>)</span></div></pre>
+    <div class="expl"><p>Sends all chunks to Pinecone, in batches of 500.</p></div>
+  </div>
+</article>
+<article class="card" id="b54" data-phase="main" data-search="summary  prints a celebration and the counts. note that this runs  no matter what happened  above.       log_header(&quot;pipeline complete&quot;)     log_success(&quot;🎉 documentation ingestion pipeline finished successfully!&quot;)     log_info(&quot;📊 summary:&quot;, colors.bold)     log_info(f&quot;   • urls found: {len(urls)}&quot;)     log_info(f&quot;   • documents extracted: {len(all_docs)}&quot;)     log_info(f&quot;   • chunks created: {len(splitted_docs)}&quot;)" data-lines="166-171">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 166–171</span>
+    <h3>Summary</h3>
+    <label class="got"><input type="checkbox" data-id="b54"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">166</span><span class="tx">    log_header(<span class="t-str">&quot;PIPELINE COMPLETE&quot;</span>)</span></div><div class="ln"><span class="no">167</span><span class="tx">    log_success(<span class="t-str">&quot;🎉 Documentation ingestion pipeline finished successfully!&quot;</span>)</span></div><div class="ln"><span class="no">168</span><span class="tx">    log_info(<span class="t-str">&quot;📊 Summary:&quot;</span>, Colors.BOLD)</span></div><div class="ln"><span class="no">169</span><span class="tx">    log_info(<span class="t-str">f&quot;   • URLs found: {len(urls)}&quot;</span>)</span></div><div class="ln"><span class="no">170</span><span class="tx">    log_info(<span class="t-str">f&quot;   • Documents extracted: {len(all_docs)}&quot;</span>)</span></div><div class="ln"><span class="no">171</span><span class="tx">    log_info(<span class="t-str">f&quot;   • Chunks created: {len(splitted_docs)}&quot;</span>)</span></div></pre>
+    <div class="expl"><p>Prints a celebration and the counts. Note that this runs <b>no matter what happened</b> above.</p></div>
+  </div>
+</article>
+<article class="card" id="b55" data-phase="main" data-search="if __name__ == &quot;__main__&quot;: asyncio.run(main())   if __name__ == &quot;__main__&quot;:  means &quot;only run this when the file is executed directly&quot;, as in  python ingestion.py . it doesn&#x27;t run if another file imports this one. 
+  asyncio.run(main())  starts the  event loop , the engine that juggles all the coroutines, then runs  main()  until it finishes. every async program has exactly one of these at its entry point.   if __name__ == &quot;__main__&quot;:     asyncio.run(main())" data-lines="174-175">
+  <div class="card-head">
+    <span class="pill p-main">Run</span>
+    <span class="rng">Lines 174–175</span>
+    <h3>if __name__ == &quot;__main__&quot;: asyncio.run(main())</h3>
+    <label class="got"><input type="checkbox" data-id="b55"><span>Got it</span></label>
+  </div>
+  <div class="card-body">
+    <pre class="code"><div class="ln"><span class="no">174</span><span class="tx"><span class="t-kw">if</span> __name__ == <span class="t-str">&quot;__main__&quot;</span>:</span></div><div class="ln"><span class="no">175</span><span class="tx">    asyncio.run(main())</span></div></pre>
+    <div class="expl"><p><code>if __name__ == "__main__":</code> means "only run this when the file is executed directly", as in <code>python ingestion.py</code>. It doesn't run if another file imports this one.</p>
+<p><code>asyncio.run(main())</code> starts the <b>event loop</b>, the engine that juggles all the coroutines, then runs <code>main()</code> until it finishes. Every async program has exactly one of these at its entry point.</p></div>
+  </div>
+</article>
+    <p class="empty" id="empty">No lines match. Try another word or clear the filter.</p>
+
+    <details class="full">
+      <summary>Full file: click any line to jump to its explanation</summary>
+      <pre class="code"><a class="ln fl" href="#b0"><span class="no">1</span><span class="tx"><span class="t-kw">import</span> asyncio</span></a><a class="ln fl" href="#b1"><span class="no">2</span><span class="tx"><span class="t-kw">import</span> os</span></a><a class="ln fl" href="#b2"><span class="no">3</span><span class="tx"><span class="t-kw">import</span> re</span></a><a class="ln fl" href="#b3"><span class="no">4</span><span class="tx"><span class="t-kw">import</span> ssl</span></a><a class="ln fl" href="#b4"><span class="no">5</span><span class="tx"><span class="t-kw">from</span> typing <span class="t-kw">import</span> Any, Dict, List</span></a><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b5"><span class="no">7</span><span class="tx"><span class="t-kw">import</span> certifi</span></a><a class="ln fl" href="#b6"><span class="no">8</span><span class="tx"><span class="t-kw">import</span> requests</span></a><a class="ln fl" href="#b7"><span class="no">9</span><span class="tx"><span class="t-kw">from</span> dotenv <span class="t-kw">import</span> load_dotenv</span></a><a class="ln fl" href="#b8"><span class="no">10</span><span class="tx"><span class="t-kw">from</span> langchain_chroma <span class="t-kw">import</span> Chroma</span></a><a class="ln fl" href="#b9"><span class="no">11</span><span class="tx"><span class="t-kw">from</span> langchain_text_splitters <span class="t-kw">import</span> RecursiveCharacterTextSplitter</span></a><a class="ln fl" href="#b10"><span class="no">12</span><span class="tx"><span class="t-kw">from</span> langchain_core.documents <span class="t-kw">import</span> Document</span></a><a class="ln fl" href="#b11"><span class="no">13</span><span class="tx"><span class="t-kw">from</span> langchain_openai <span class="t-kw">import</span> OpenAIEmbeddings</span></a><a class="ln fl" href="#b12"><span class="no">14</span><span class="tx"><span class="t-kw">from</span> langchain_pinecone <span class="t-kw">import</span> PineconeVectorStore</span></a><a class="ln fl" href="#b13"><span class="no">15</span><span class="tx"><span class="t-kw">from</span> langchain_tavily <span class="t-kw">import</span> TavilyCrawl, TavilyExtract, TavilyMap</span></a><div class="ln"><span class="no">16</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b14"><span class="no">17</span><span class="tx"><span class="t-kw">from</span> logger <span class="t-kw">import</span> (Colors, log_error, log_header, log_info, log_success,</span></a><a class="ln fl" href="#b14"><span class="no">18</span><span class="tx">                    log_warning)</span></a><div class="ln"><span class="no">19</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b15"><span class="no">20</span><span class="tx">load_dotenv()</span></a><div class="ln"><span class="no">21</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b16"><span class="no">22</span><span class="tx"><span class="t-com"># Configure SSL context to use certifi certificates</span></span></a><a class="ln fl" href="#b16"><span class="no">23</span><span class="tx">ssl_context = ssl.create_default_context(cafile=certifi.where())</span></a><a class="ln fl" href="#b16"><span class="no">24</span><span class="tx">os.environ[<span class="t-str">&quot;SSL_CERT_FILE&quot;</span>] = certifi.where()</span></a><a class="ln fl" href="#b16"><span class="no">25</span><span class="tx">os.environ[<span class="t-str">&quot;REQUESTS_CA_BUNDLE&quot;</span>] = certifi.where()</span></a><div class="ln"><span class="no">26</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">27</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b17"><span class="no">28</span><span class="tx">embeddings = OpenAIEmbeddings(</span></a><a class="ln fl" href="#b17"><span class="no">29</span><span class="tx">    model=<span class="t-str">&quot;text-embedding-3-small&quot;</span>,</span></a><a class="ln fl" href="#b17"><span class="no">30</span><span class="tx">    show_progress_bar=<span class="t-kw">False</span>,</span></a><a class="ln fl" href="#b17"><span class="no">31</span><span class="tx">    chunk_size=<span class="t-num">50</span>,</span></a><a class="ln fl" href="#b17"><span class="no">32</span><span class="tx">    retry_min_seconds=<span class="t-num">10</span>,</span></a><a class="ln fl" href="#b17"><span class="no">33</span><span class="tx">)</span></a><a class="ln fl" href="#b18"><span class="no">34</span><span class="tx"><span class="t-com"># vectorstore = Chroma(persist_directory=&quot;chroma_db&quot;, embedding_function=embeddings)</span></span></a><a class="ln fl" href="#b19"><span class="no">35</span><span class="tx">vectorstore = PineconeVectorStore(</span></a><a class="ln fl" href="#b19"><span class="no">36</span><span class="tx">    index_name=<span class="t-str">&quot;langchain-docs&quot;</span>, embedding=embeddings</span></a><a class="ln fl" href="#b19"><span class="no">37</span><span class="tx">)</span></a><a class="ln fl" href="#b20"><span class="no">38</span><span class="tx">tavily_extract = TavilyExtract()</span></a><a class="ln fl" href="#b21"><span class="no">39</span><span class="tx">tavily_map = TavilyMap(max_depth=<span class="t-num">5</span>, max_breadth=<span class="t-num">20</span>, max_pages=<span class="t-num">1000</span>)</span></a><a class="ln fl" href="#b22"><span class="no">40</span><span class="tx">tavily_crawl = TavilyCrawl()</span></a><div class="ln"><span class="no">41</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b23"><span class="no">42</span><span class="tx">LLMS_TXT = <span class="t-str">&quot;https://docs.langchain.com/llms.txt&quot;</span></span></a><div class="ln"><span class="no">43</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">44</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b24"><span class="no">45</span><span class="tx"><span class="t-kw">def</span> <span class="t-fn">get_documentation_urls</span>() -&gt; List[<span class="t-bi">str</span>]:</span></a><a class="ln fl" href="#b24"><span class="no">46</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Find every LangChain Python docs page through the site&#x27;s llms.txt.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b25"><span class="no">47</span><span class="tx">    llms_txt = requests.get(LLMS_TXT, timeout=<span class="t-num">30</span>).text</span></a><a class="ln fl" href="#b26"><span class="no">48</span><span class="tx">    python_line = <span class="t-bi">next</span>(line <span class="t-kw">for</span> line <span class="t-kw">in</span> llms_txt.splitlines() <span class="t-kw">if</span> <span class="t-str">&quot;Build / Python&quot;</span> <span class="t-kw">in</span> line)</span></a><a class="ln fl" href="#b27"><span class="no">49</span><span class="tx">    python_index = re.search(<span class="t-str">r&quot;\((https://\S+?\.txt)\)&quot;</span>, python_line).group(<span class="t-num">1</span>)</span></a><a class="ln fl" href="#b28"><span class="no">50</span><span class="tx">    index = requests.get(python_index, timeout=<span class="t-num">30</span>).text</span></a><a class="ln fl" href="#b29"><span class="no">51</span><span class="tx">    urls = re.findall(<span class="t-str">r&quot;\((https://docs\.langchain\.com/\S+?\.md)\)&quot;</span>, index)</span></a><a class="ln fl" href="#b30"><span class="no">52</span><span class="tx">    <span class="t-kw">return</span> [url <span class="t-kw">for</span> url <span class="t-kw">in</span> urls <span class="t-kw">if</span> <span class="t-str">&quot;/oss/python/&quot;</span> <span class="t-kw">in</span> url]</span></a><div class="ln"><span class="no">53</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">54</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b31"><span class="no">55</span><span class="tx"><span class="t-kw">def</span> <span class="t-fn">chunk_urls</span>(urls: List[<span class="t-bi">str</span>], chunk_size: <span class="t-bi">int</span> = <span class="t-num">20</span>) -&gt; List[List[<span class="t-bi">str</span>]]:</span></a><a class="ln fl" href="#b31"><span class="no">56</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Split the URLs into batches for TavilyExtract.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b31"><span class="no">57</span><span class="tx">    <span class="t-kw">return</span> [urls[i : i + chunk_size] <span class="t-kw">for</span> i <span class="t-kw">in</span> <span class="t-bi">range</span>(<span class="t-num">0</span>, <span class="t-bi">len</span>(urls), chunk_size)]</span></a><div class="ln"><span class="no">58</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">59</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b32"><span class="no">60</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">extract_batch</span>(urls: List[<span class="t-bi">str</span>], batch_num: <span class="t-bi">int</span>) -&gt; List[Dict[<span class="t-bi">str</span>, Any]]:</span></a><a class="ln fl" href="#b32"><span class="no">61</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Extract one batch of URLs with TavilyExtract.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b33"><span class="no">62</span><span class="tx">    log_info(<span class="t-str">f&quot;🔄 TavilyExtract: Processing batch {batch_num} with {len(urls)} URLs&quot;</span>)</span></a><a class="ln fl" href="#b34"><span class="no">63</span><span class="tx">    response = <span class="t-kw">await</span> tavily_extract.ainvoke(input={<span class="t-str">&quot;urls&quot;</span>: urls})</span></a><a class="ln fl" href="#b35"><span class="no">64</span><span class="tx">    results = response.get(<span class="t-str">&quot;results&quot;</span>, [])</span></a><a class="ln fl" href="#b36"><span class="no">65</span><span class="tx">    log_success(<span class="t-str">f&quot;TavilyExtract: Completed batch {batch_num} - {len(results)} pages&quot;</span>)</span></a><a class="ln fl" href="#b36"><span class="no">66</span><span class="tx">    <span class="t-kw">return</span> results</span></a><div class="ln"><span class="no">67</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">68</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b37"><span class="no">69</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">async_extract</span>(url_batches: List[List[<span class="t-bi">str</span>]]) -&gt; List[Document]:</span></a><a class="ln fl" href="#b37"><span class="no">70</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Extract all batches concurrently and turn each page into a LangChain Document.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b37"><span class="no">71</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENT EXTRACTION PHASE&quot;</span>)</span></a><a class="ln fl" href="#b38"><span class="no">72</span><span class="tx">    tasks = [extract_batch(batch, i + <span class="t-num">1</span>) <span class="t-kw">for</span> i, batch <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(url_batches)]</span></a><a class="ln fl" href="#b39"><span class="no">73</span><span class="tx">    results = <span class="t-kw">await</span> asyncio.gather(*tasks, return_exceptions=<span class="t-kw">True</span>)</span></a><div class="ln"><span class="no">74</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b40"><span class="no">75</span><span class="tx">    all_docs = []</span></a><a class="ln fl" href="#b40"><span class="no">76</span><span class="tx">    <span class="t-kw">for</span> batch_num, batch_results <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(results, start=<span class="t-num">1</span>):</span></a><a class="ln fl" href="#b40"><span class="no">77</span><span class="tx">        <span class="t-kw">if</span> <span class="t-bi">isinstance</span>(batch_results, <span class="t-bi">Exception</span>):</span></a><a class="ln fl" href="#b40"><span class="no">78</span><span class="tx">            log_error(<span class="t-str">f&quot;TavilyExtract: Batch {batch_num} failed - {batch_results}&quot;</span>)</span></a><a class="ln fl" href="#b40"><span class="no">79</span><span class="tx">            <span class="t-kw">continue</span></span></a><a class="ln fl" href="#b40"><span class="no">80</span><span class="tx">        <span class="t-kw">for</span> result <span class="t-kw">in</span> batch_results:</span></a><a class="ln fl" href="#b40"><span class="no">81</span><span class="tx">            <span class="t-kw">if</span> <span class="t-kw">not</span> result.get(<span class="t-str">&quot;raw_content&quot;</span>):</span></a><a class="ln fl" href="#b40"><span class="no">82</span><span class="tx">                log_warning(<span class="t-str">f&quot;TavilyExtract: Skipping {result.get(&#x27;url&#x27;)} - no content&quot;</span>)</span></a><a class="ln fl" href="#b40"><span class="no">83</span><span class="tx">                <span class="t-kw">continue</span></span></a><a class="ln fl" href="#b40"><span class="no">84</span><span class="tx">            all_docs.append(</span></a><a class="ln fl" href="#b40"><span class="no">85</span><span class="tx">                Document(</span></a><a class="ln fl" href="#b40"><span class="no">86</span><span class="tx">                    page_content=result[<span class="t-str">&quot;raw_content&quot;</span>],</span></a><a class="ln fl" href="#b40"><span class="no">87</span><span class="tx">                    metadata={<span class="t-str">&quot;source&quot;</span>: result[<span class="t-str">&quot;url&quot;</span>]},</span></a><a class="ln fl" href="#b40"><span class="no">88</span><span class="tx">                )</span></a><a class="ln fl" href="#b40"><span class="no">89</span><span class="tx">            )</span></a><a class="ln fl" href="#b41"><span class="no">90</span><span class="tx">    log_success(<span class="t-str">f&quot;TavilyExtract: Extracted {len(all_docs)} documents&quot;</span>)</span></a><a class="ln fl" href="#b41"><span class="no">91</span><span class="tx">    <span class="t-kw">return</span> all_docs</span></a><div class="ln"><span class="no">92</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">93</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b42"><span class="no">94</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">index_documents_async</span>(documents: List[Document], batch_size: <span class="t-bi">int</span> = <span class="t-num">50</span>):</span></a><a class="ln fl" href="#b42"><span class="no">95</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Process documents in batches asynchronously.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b43"><span class="no">96</span><span class="tx">    log_header(<span class="t-str">&quot;VECTOR STORAGE PHASE&quot;</span>)</span></a><a class="ln fl" href="#b43"><span class="no">97</span><span class="tx">    log_info(</span></a><a class="ln fl" href="#b43"><span class="no">98</span><span class="tx">        <span class="t-str">f&quot;📚 VectorStore Indexing: Preparing to add {len(documents)} documents to vector store&quot;</span>,</span></a><a class="ln fl" href="#b43"><span class="no">99</span><span class="tx">        Colors.DARKCYAN,</span></a><a class="ln fl" href="#b43"><span class="no">100</span><span class="tx">    )</span></a><a class="ln fl" href="#b43"><span class="no">101</span><span class="tx">&nbsp;</span></a><a class="ln fl" href="#b43"><span class="no">102</span><span class="tx">    <span class="t-com"># Create batches</span></span></a><a class="ln fl" href="#b43"><span class="no">103</span><span class="tx">    batches = [</span></a><a class="ln fl" href="#b43"><span class="no">104</span><span class="tx">        documents[i : i + batch_size] <span class="t-kw">for</span> i <span class="t-kw">in</span> <span class="t-bi">range</span>(<span class="t-num">0</span>, <span class="t-bi">len</span>(documents), batch_size)</span></a><a class="ln fl" href="#b43"><span class="no">105</span><span class="tx">    ]</span></a><a class="ln fl" href="#b43"><span class="no">106</span><span class="tx">&nbsp;</span></a><a class="ln fl" href="#b43"><span class="no">107</span><span class="tx">    log_info(</span></a><a class="ln fl" href="#b43"><span class="no">108</span><span class="tx">        <span class="t-str">f&quot;📦 VectorStore Indexing: Split into {len(batches)} batches of {batch_size} documents each&quot;</span></span></a><a class="ln fl" href="#b43"><span class="no">109</span><span class="tx">    )</span></a><div class="ln"><span class="no">110</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b44"><span class="no">111</span><span class="tx">    <span class="t-com"># Process all batches concurrently</span></span></a><a class="ln fl" href="#b44"><span class="no">112</span><span class="tx">    <span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">add_batch</span>(batch: List[Document], batch_num: <span class="t-bi">int</span>):</span></a><a class="ln fl" href="#b44"><span class="no">113</span><span class="tx">        <span class="t-kw">try</span>:</span></a><a class="ln fl" href="#b45"><span class="no">114</span><span class="tx">            <span class="t-kw">await</span> asyncio.to_thread(vectorstore.add_documents, batch)</span></a><a class="ln fl" href="#b46"><span class="no">115</span><span class="tx">            log_success(</span></a><a class="ln fl" href="#b46"><span class="no">116</span><span class="tx">                <span class="t-str">f&quot;VectorStore Indexing: Successfully added batch {batch_num}/{len(batches)} ({len(batch)} documents)&quot;</span></span></a><a class="ln fl" href="#b46"><span class="no">117</span><span class="tx">            )</span></a><a class="ln fl" href="#b46"><span class="no">118</span><span class="tx">        <span class="t-kw">except</span> <span class="t-bi">Exception</span> <span class="t-kw">as</span> e:</span></a><a class="ln fl" href="#b46"><span class="no">119</span><span class="tx">            log_error(<span class="t-str">f&quot;VectorStore Indexing: Failed to add batch {batch_num} - {e}&quot;</span>)</span></a><a class="ln fl" href="#b46"><span class="no">120</span><span class="tx">            <span class="t-kw">return</span> <span class="t-kw">False</span></span></a><a class="ln fl" href="#b46"><span class="no">121</span><span class="tx">        <span class="t-kw">return</span> <span class="t-kw">True</span></span></a><div class="ln"><span class="no">122</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b47"><span class="no">123</span><span class="tx">    <span class="t-com"># Process batches concurrently</span></span></a><a class="ln fl" href="#b47"><span class="no">124</span><span class="tx">    tasks = [add_batch(batch, i + <span class="t-num">1</span>) <span class="t-kw">for</span> i, batch <span class="t-kw">in</span> <span class="t-bi">enumerate</span>(batches)]</span></a><a class="ln fl" href="#b47"><span class="no">125</span><span class="tx">    results = <span class="t-kw">await</span> asyncio.gather(*tasks, return_exceptions=<span class="t-kw">True</span>)</span></a><div class="ln"><span class="no">126</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b48"><span class="no">127</span><span class="tx">    <span class="t-com"># Count successful batches</span></span></a><a class="ln fl" href="#b48"><span class="no">128</span><span class="tx">    successful = <span class="t-bi">sum</span>(<span class="t-num">1</span> <span class="t-kw">for</span> result <span class="t-kw">in</span> results <span class="t-kw">if</span> result <span class="t-kw">is</span> <span class="t-kw">True</span>)</span></a><a class="ln fl" href="#b48"><span class="no">129</span><span class="tx">&nbsp;</span></a><a class="ln fl" href="#b48"><span class="no">130</span><span class="tx">    <span class="t-kw">if</span> successful == <span class="t-bi">len</span>(batches):</span></a><a class="ln fl" href="#b48"><span class="no">131</span><span class="tx">        log_success(</span></a><a class="ln fl" href="#b48"><span class="no">132</span><span class="tx">            <span class="t-str">f&quot;VectorStore Indexing: All batches processed successfully! ({successful}/{len(batches)})&quot;</span></span></a><a class="ln fl" href="#b48"><span class="no">133</span><span class="tx">        )</span></a><a class="ln fl" href="#b48"><span class="no">134</span><span class="tx">    <span class="t-kw">else</span>:</span></a><a class="ln fl" href="#b48"><span class="no">135</span><span class="tx">        log_warning(</span></a><a class="ln fl" href="#b48"><span class="no">136</span><span class="tx">            <span class="t-str">f&quot;VectorStore Indexing: Processed {successful}/{len(batches)} batches successfully&quot;</span></span></a><a class="ln fl" href="#b48"><span class="no">137</span><span class="tx">        )</span></a><div class="ln"><span class="no">138</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">139</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b49"><span class="no">140</span><span class="tx"><span class="t-kw">async</span> <span class="t-kw">def</span> <span class="t-fn">main</span>():</span></a><a class="ln fl" href="#b49"><span class="no">141</span><span class="tx"><span class="t-str">    &quot;&quot;&quot;Main async function to orchestrate the entire process.&quot;&quot;&quot;</span></span></a><a class="ln fl" href="#b50"><span class="no">142</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENTATION INGESTION PIPELINE&quot;</span>)</span></a><a class="ln fl" href="#b50"><span class="no">143</span><span class="tx">&nbsp;</span></a><a class="ln fl" href="#b50"><span class="no">144</span><span class="tx">    log_info(<span class="t-str">f&quot;📄 llms.txt: Reading the documentation index from {LLMS_TXT}&quot;</span>, Colors.PURPLE)</span></a><a class="ln fl" href="#b50"><span class="no">145</span><span class="tx">    urls = get_documentation_urls()</span></a><a class="ln fl" href="#b50"><span class="no">146</span><span class="tx">    log_success(<span class="t-str">f&quot;llms.txt: Found {len(urls)} documentation pages&quot;</span>)</span></a><div class="ln"><span class="no">147</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b51"><span class="no">148</span><span class="tx">    url_batches = chunk_urls(urls, chunk_size=<span class="t-num">20</span>)</span></a><a class="ln fl" href="#b51"><span class="no">149</span><span class="tx">    all_docs = <span class="t-kw">await</span> async_extract(url_batches)</span></a><div class="ln"><span class="no">150</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b52"><span class="no">151</span><span class="tx">    <span class="t-com"># Split documents into chunks</span></span></a><a class="ln fl" href="#b52"><span class="no">152</span><span class="tx">    log_header(<span class="t-str">&quot;DOCUMENT CHUNKING PHASE&quot;</span>)</span></a><a class="ln fl" href="#b52"><span class="no">153</span><span class="tx">    log_info(</span></a><a class="ln fl" href="#b52"><span class="no">154</span><span class="tx">        <span class="t-str">f&quot;✂️  Text Splitter: Processing {len(all_docs)} documents with 4000 chunk size and 200 overlap&quot;</span>,</span></a><a class="ln fl" href="#b52"><span class="no">155</span><span class="tx">        Colors.YELLOW,</span></a><a class="ln fl" href="#b52"><span class="no">156</span><span class="tx">    )</span></a><a class="ln fl" href="#b52"><span class="no">157</span><span class="tx">    text_splitter = RecursiveCharacterTextSplitter(chunk_size=<span class="t-num">4000</span>, chunk_overlap=<span class="t-num">200</span>)</span></a><a class="ln fl" href="#b52"><span class="no">158</span><span class="tx">    splitted_docs = text_splitter.split_documents(all_docs)</span></a><a class="ln fl" href="#b52"><span class="no">159</span><span class="tx">    log_success(</span></a><a class="ln fl" href="#b52"><span class="no">160</span><span class="tx">        <span class="t-str">f&quot;Text Splitter: Created {len(splitted_docs)} chunks from {len(all_docs)} documents&quot;</span></span></a><a class="ln fl" href="#b52"><span class="no">161</span><span class="tx">    )</span></a><div class="ln"><span class="no">162</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b53"><span class="no">163</span><span class="tx">    <span class="t-com"># Process documents asynchronously</span></span></a><a class="ln fl" href="#b53"><span class="no">164</span><span class="tx">    <span class="t-kw">await</span> index_documents_async(splitted_docs, batch_size=<span class="t-num">500</span>)</span></a><div class="ln"><span class="no">165</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b54"><span class="no">166</span><span class="tx">    log_header(<span class="t-str">&quot;PIPELINE COMPLETE&quot;</span>)</span></a><a class="ln fl" href="#b54"><span class="no">167</span><span class="tx">    log_success(<span class="t-str">&quot;🎉 Documentation ingestion pipeline finished successfully!&quot;</span>)</span></a><a class="ln fl" href="#b54"><span class="no">168</span><span class="tx">    log_info(<span class="t-str">&quot;📊 Summary:&quot;</span>, Colors.BOLD)</span></a><a class="ln fl" href="#b54"><span class="no">169</span><span class="tx">    log_info(<span class="t-str">f&quot;   • URLs found: {len(urls)}&quot;</span>)</span></a><a class="ln fl" href="#b54"><span class="no">170</span><span class="tx">    log_info(<span class="t-str">f&quot;   • Documents extracted: {len(all_docs)}&quot;</span>)</span></a><a class="ln fl" href="#b54"><span class="no">171</span><span class="tx">    log_info(<span class="t-str">f&quot;   • Chunks created: {len(splitted_docs)}&quot;</span>)</span></a><div class="ln"><span class="no">172</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">173</span><span class="tx">&nbsp;</span></div><a class="ln fl" href="#b55"><span class="no">174</span><span class="tx"><span class="t-kw">if</span> __name__ == <span class="t-str">&quot;__main__&quot;</span>:</span></a><a class="ln fl" href="#b55"><span class="no">175</span><span class="tx">    asyncio.run(main())</span></a></pre>
+    </details>
+  </main>
+
+  <aside class="side">
+    <div class="box">
+      <h2>Your progress</h2>
+      <div class="bar"><i id="barfill"></i></div>
+      <div class="progress-t"><span id="ptext">0 of 56 understood</span><button type="button" id="reset">reset</button></div>
+    </div>
+    <div class="box">
+      <h2>Glossary</h2>
+      <dl class="gl"><div class="g"><dt>Embedding</dt><dd>A list of numbers that represents the meaning of a text. Similar meanings get similar numbers, so &quot;find similar text&quot; becomes &quot;find nearby numbers&quot;.</dd></div><div class="g"><dt>Dimension</dt><dd>How many numbers are in one embedding: 1536 for OpenAI&#x27;s small model, 768 for nomic-embed-text. The index and the model must agree.</dd></div><div class="g"><dt>Vector store / index</dt><dd>A database built to store embeddings and quickly find the ones closest to a question&#x27;s embedding. Pinecone and Chroma are examples.</dd></div><div class="g"><dt>Chunk</dt><dd>A piece of a document, small enough to embed and to fit into a prompt.</dd></div><div class="g"><dt>Overlap</dt><dd>Text repeated between neighbouring chunks, so nothing important is lost at a cut.</dd></div><div class="g"><dt>Metadata</dt><dd>Extra information stored with a chunk, such as its source URL. It isn&#x27;t embedded, but it comes back with search results.</dd></div><div class="g"><dt>Upsert</dt><dd>Update the record if its ID exists, otherwise insert it. That&#x27;s why stable IDs prevent duplicates.</dd></div><div class="g"><dt>Coroutine (async def)</dt><dd>A function that can pause while waiting and let others run. Calling it creates a task; it runs when awaited or gathered.</dd></div><div class="g"><dt>await</dt><dd>&quot;Pause here until this finishes, and let other tasks use the time.&quot;</dd></div><div class="g"><dt>asyncio.gather</dt><dd>Run several coroutines at the same time and wait for all of them.</dd></div><div class="g"><dt>Event loop</dt><dd>The engine behind async code that switches between waiting tasks. asyncio.run() starts it.</dd></div><div class="g"><dt>Thread</dt><dd>A separate line of execution. to_thread() lets a blocking function run without freezing the event loop.</dd></div><div class="g"><dt>llms.txt</dt><dd>A plain-text table of contents a website publishes for LLMs and scripts.</dd></div><div class="g"><dt>Regular expression</dt><dd>A pattern language for finding text. re.search finds the first match; re.findall finds all.</dd></div><div class="g"><dt>API credit</dt><dd>Tavily&#x27;s billing unit. Free plan: 1,000 per month. Basic Extract: 1 credit per 5 successful URLs.</dd></div></dl>
+    </div>
+  </aside>
+</div>
+
+<footer>Facts checked on 8 Dec 2026: the llms.txt structure, Tavily's free plan (1,000 credits/month, basic Extract 1 credit per 5 successful URLs), and Pinecone's Starter limits. These can change; check the providers' pricing pages before relying on them.</footer>
+</div>
+
+<script>
+(function(){
+  var KEY='ingestion-explainer-v1';
+  function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+  function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+  var state=load(); state.got=state.got||{};
+  var cards=[].slice.call(document.querySelectorAll('.card'));
+  var boxes=[].slice.call(document.querySelectorAll('.got input'));
+  var total=cards.length, filter='all';
+
+  function progress(){
+    var n=boxes.filter(function(b){return b.checked}).length;
+    document.getElementById('barfill').style.width=(100*n/total)+'%';
+    document.getElementById('ptext').textContent=n+' of '+total+' understood';
+  }
+  boxes.forEach(function(b){
+    var id=b.getAttribute('data-id');
+    b.checked=!!state.got[id];
+    document.getElementById(id).classList.toggle('done',b.checked);
+    b.addEventListener('change',function(){
+      state.got[id]=b.checked; save(state);
+      document.getElementById(id).classList.toggle('done',b.checked); progress();
+    });
+  });
+  document.getElementById('reset').addEventListener('click',function(){
+    state.got={}; save(state);
+    boxes.forEach(function(b){b.checked=false;document.getElementById(b.getAttribute('data-id')).classList.remove('done')});
+    progress();
+  });
+  progress();
+
+  var q=document.getElementById('q');
+  function apply(){
+    var term=q.value.trim().toLowerCase(), shown=0;
+    cards.forEach(function(c){
+      var ok=(filter==='all'||c.getAttribute('data-phase')===filter)&&(!term||c.getAttribute('data-search').indexOf(term)>-1);
+      c.style.display=ok?'':'none'; if(ok)shown++;
+    });
+    document.getElementById('count').textContent=shown+' of '+total+' blocks';
+    document.getElementById('empty').style.display=shown?'none':'block';
+    document.querySelectorAll('.chip').forEach(function(ch){ch.classList.toggle('on',ch.getAttribute('data-filter')===filter)});
+    document.querySelectorAll('.stage').forEach(function(st){st.classList.toggle('on',st.getAttribute('data-filter')===filter)});
+  }
+  q.addEventListener('input',apply);
+  document.querySelectorAll('.chip').forEach(function(ch){ch.addEventListener('click',function(){filter=ch.getAttribute('data-filter');apply()})});
+  document.querySelectorAll('.stage').forEach(function(st){st.addEventListener('click',function(){
+    var f=st.getAttribute('data-filter'); filter=(filter===f)?'all':f; apply();
+    if(filter!=='all'){var first=document.querySelector('.card[data-phase="'+f+'"]'); if(first)first.scrollIntoView({block:'start'});}
+  })});
+  apply();
+
+  var notes=document.getElementById('notes');
+  notes.checked=state.notes!==false;
+  document.body.classList.toggle('hide-notes',!notes.checked);
+  notes.addEventListener('change',function(){state.notes=notes.checked;save(state);document.body.classList.toggle('hide-notes',!notes.checked)});
+
+  document.querySelectorAll('a.fl').forEach(function(a){a.addEventListener('click',function(){
+    filter='all'; q.value=''; apply();
+    var t=document.querySelector(a.getAttribute('href'));
+    if(t){setTimeout(function(){t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')},50)}
+  })});
+
+  var modes=['auto','light','dark'], root=document.documentElement;
+  var mode=state.theme||'auto';
+  function setTheme(m){mode=m; if(m==='auto')root.removeAttribute('data-theme'); else root.setAttribute('data-theme',m);
+    document.getElementById('theme').textContent='Theme: '+m; state.theme=m; save(state);}
+  setTheme(mode);
+  document.getElementById('theme').addEventListener('click',function(){setTheme(modes[(modes.indexOf(mode)+1)%3])});
+})();
+</script>
+</body>
+</html>

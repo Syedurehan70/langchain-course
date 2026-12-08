@@ -1,0 +1,20 @@
+[project]
+name = "documentation-helper"
+version = "0.1.0"
+description = "Documentation helper: ingest LangChain's Python docs into Pinecone and answer questions over them."
+requires-python = ">=3.12"
+dependencies = [
+    "llm-factory",
+    "httpx>=0.28",
+    "langchain-ollama~=1.0",
+    "langchain-pinecone>=0.2.13",
+    "langchain-text-splitters>=1.1.2",
+    "pinecone>=7",
+    "python-dotenv~=1.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+llm-factory = { workspace = true }

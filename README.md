@@ -12,6 +12,7 @@ change and why.
 | 02 | [search_engine](02_search_engine) | Tool-calling agent with web search and structured output | Groq, Tavily, LangSmith |
 | 03 | [react_agents_in_detail](03_react_agents_in_detail) | One agent built three ways, peeling off abstraction layers | Ollama (qwen2.5:7b) |
 | 04 | [intro_to_rag](04_intro_to_rag) | Ingestion and retrieval over a blog post | Ollama embeddings, Pinecone |
+| 05 | [documentation_helper](05_documentation_helper) | Documentation ingestion and question answering (in progress) | Ollama embeddings, Pinecone |
 
 ## Setup
 
